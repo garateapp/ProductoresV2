@@ -13,6 +13,7 @@ use App\Http\Controllers\NotificationLogController;
 use App\Http\Controllers\ProcesoReportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProspectoProductorController;
+use App\Http\Controllers\QueryRunnerController;
 use App\Http\Controllers\ReporteriaController;
 use App\Http\Controllers\SystemLogController;
 use App\Http\Controllers\UserController;
@@ -47,6 +48,8 @@ Route::get('/dashboard', function () {
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->middleware(['auth', 'verified'])->name('admin.dashboard');
+Route::get('/admin/query-runner', [QueryRunnerController::class, 'index'])->middleware(['auth', 'verified'])->name('admin.query-runner.index');
+Route::post('/admin/query-runner/run', [QueryRunnerController::class, 'run'])->middleware(['auth', 'verified'])->name('admin.query-runner.run');
 
 Route::get('/planning/movil', [App\Http\Controllers\Planning\MobilePlanningController::class, 'index'])->name('planning.mobile.index');
 

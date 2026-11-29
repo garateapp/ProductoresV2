@@ -111,6 +111,12 @@ export default function AdminMenu() {
             Eventos de login
           </Link>
         </DropdownMenuItem>
+
+        <DropdownMenuItem asChild>
+          <Link href={route("admin.query-runner.index")} className="w-full">
+            Consultas SQL
+          </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

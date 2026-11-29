@@ -586,6 +586,14 @@ export default function AuthenticatedLayout({ header, children }) {
                                 >
                                     Logs del sistema
                                 </ResponsiveNavLink>
+                                <ResponsiveNavLink
+                                    {...mobileNavLinkProps}
+                                    href={route('admin.query-runner.index')}
+                                    active={route().current('admin.query-runner.*')}
+                                    onClick={() => setShowingNavigationDropdown(false)}
+                                >
+                                    Consultas SQL
+                                </ResponsiveNavLink>
                             </>
                         )}
                     </div>
