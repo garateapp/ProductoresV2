@@ -132,7 +132,10 @@ class SqlServerReader
 
             return collect();
         }
-
+        Log::info('GarcesPalletBoxService: getCabeceras', [
+            'view' => $view,
+            'count' => count($rows),
+        ]);
         return collect($rows)->filter(fn ($r) => ! empty($r->folio))->values();
     }
 
@@ -214,7 +217,10 @@ class SqlServerReader
         if ($detalles->isEmpty() && $folios !== []) {
             $detalles = $this->getDetallesFallback($folios);
         }
-
+        Log::info('GarcesPalletBoxService: getDetalles', [
+            'count' => count($detalles),
+            'fallback' => $detalles->isEmpty() ? 'yes' : 'no',
+        ]);
         return $detalles;
     }
 
