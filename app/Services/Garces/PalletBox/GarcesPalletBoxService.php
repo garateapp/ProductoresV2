@@ -146,7 +146,7 @@ class GarcesPalletBoxService
             if ($folio === '') {
                 continue;
             }
-
+            Log::info('GarcesPalletBoxService: payloadsForFolios', ['folio' => $folio]);
             foreach ($this->buildItems($folio, false) as $item) {
                 $items[] = $item;
             }

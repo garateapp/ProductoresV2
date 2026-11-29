@@ -102,11 +102,11 @@ class SqlServerReader
 
                 $rows = DB::connection($this->connection())->select(
                     <<<SQL
-                    SELECT TOP 500
+                    SELECT TOP 5000
                            $aggSelect
                       FROM {$view}
                      WHERE folio IN ({$placeholders})
-                     AND  creacion_tipo in ('PRN','REI','RCL')  
+                     AND  creacion_tipo in ('PRN','REI','RCL','RPL')  
                      GROUP BY $groupByClause
                      $orderClause
                     SQL,
