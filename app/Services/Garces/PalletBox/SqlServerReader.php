@@ -106,7 +106,7 @@ class SqlServerReader
                            $aggSelect
                       FROM {$view}
                      WHERE folio IN ({$placeholders})
-                     AND  creacion_tipo in ('PRN','REI','RCL','RPL')  
+                     --AND  creacion_tipo in ('PRN','REI','RCL','RPL')  
                      GROUP BY $groupByClause
                      $orderClause
                     SQL,
