@@ -630,6 +630,7 @@ const addInput = async (lpnCode) => {
     spatial_column: filters.spatial_column || '',
     spatial_row: filters.spatial_row || '',
     status: filters.status || '',
+    dispatch_guide: filters.dispatch_guide || '',
   })
   const createForm = useForm({
     license_plate_number: '',
@@ -1812,6 +1813,11 @@ const addInput = async (lpnCode) => {
 
           <form onSubmit={applyFilters} className="grid gap-3 rounded border p-4 md:grid-cols-4">
             <Input value={filterForm.data.q} onChange={(e) => filterForm.setData('q', e.target.value)} placeholder="LPN o lote" />
+            <Input
+              value={filterForm.data.dispatch_guide}
+              onChange={(e) => filterForm.setData('dispatch_guide', e.target.value)}
+              placeholder="Guía de despacho"
+            />
             <SearchableSelect
               options={materialOptions}
               value={materialOptions.find((item) => item.value === String(filterForm.data.material_id)) || null}

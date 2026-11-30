@@ -187,12 +187,11 @@ export default function InventoryMovements({ movements, movementTypes = [], move
       return
     }
 
-    rejectForm
-      .transform((current) => ({
-        transfer_unit_ids: [rejectDialog.transferUnitId],
-        reason: current.reason,
-      }))
-      .post(route('inventory.movements.reject', rejectDialog.movementId), {
+    rejectForm.transform((current) => ({
+      transfer_unit_ids: [rejectDialog.transferUnitId],
+      reason: current.reason,
+    }))
+    rejectForm.post(route('inventory.movements.reject', rejectDialog.movementId), {
       preserveScroll: true,
       onSuccess: () => closeRejectDialog(),
     })

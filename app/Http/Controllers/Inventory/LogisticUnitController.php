@@ -68,6 +68,7 @@ class LogisticUnitController extends Controller
             'spatial_column' => trim((string) $request->input('spatial_column', '')),
             'spatial_row' => trim((string) $request->input('spatial_row', '')),
             'status' => (string) $request->input('status', ''),
+            'dispatch_guide' => trim((string) $request->input('dispatch_guide', '')),
         ];
 
         $units = $this->unitQuery()
@@ -84,6 +85,7 @@ class LogisticUnitController extends Controller
             ->when($filters['spatial_column'] !== '', fn ($query) => $query->where('spatial_column', $filters['spatial_column']))
             ->when($filters['spatial_row'] !== '', fn ($query) => $query->where('spatial_row', $filters['spatial_row']))
             ->when($filters['status'] !== '', fn ($query) => $query->where('status', $filters['status']))
+            ->when($filters['dispatch_guide'] !== '', fn ($query) => $query->where('dispatch_guide', 'like', '%'.$filters['dispatch_guide'].'%'))
             ->latest('id')
             ->paginate(20)
             ->withQueryString();
