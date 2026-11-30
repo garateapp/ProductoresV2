@@ -1118,6 +1118,7 @@ const addInput = async (lpnCode) => {
       const labels = (data.units || [])
         .map(buildLabelDataFromUnit)
         .filter((label) => label.lpn)
+        .sort((a, b) => a.lpn.localeCompare(b.lpn, undefined, { numeric: true }))
 
       if (!labels.length) {
         setLotModal({ open: false, unit: null, labels: [], loading: false })
@@ -1139,7 +1140,8 @@ const addInput = async (lpnCode) => {
     const { labels } = lotModal
     if (!lotStartFrom.trim()) return labels
     const from = lotStartFrom.trim().toUpperCase()
-    return labels.filter((label) => (label.lpn || '').toUpperCase() >= from)
+    return labels.filter((label) =>
+    (label.lpn || '').toUpperCase().localeCompare(from, undefined, { numeric: true }) >= 0)
   }
 
   const printLotWithBixolon = async (labels, copies) => {
@@ -1174,6 +1176,10 @@ const addInput = async (lpnCode) => {
           generateMaterialLabelBixolon(label, printerName, onResult, copies)
         }
       })
+      // Pausa entre etiquetas (excepto después de la última) para evitar que el Web Print SDK desordene la cola
+    if (i < labels.length - 1) {
+      await sleep(250)
+    }
     }
 
     window.localStorage?.setItem('inventory.bixolonPrinter', printerName)
