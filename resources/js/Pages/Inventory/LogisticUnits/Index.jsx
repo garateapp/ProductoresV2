@@ -1134,6 +1134,8 @@ const addInput = async (lpnCode) => {
     }
   }
 
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
   const getLotCopies = () => Math.max(1, parseInt(lotCopies, 10) || 1)
 
   const getFilteredLotLabels = () => {
@@ -1144,42 +1146,51 @@ const addInput = async (lpnCode) => {
     (label.lpn || '').toUpperCase().localeCompare(from, undefined, { numeric: true }) >= 0)
   }
 
+  const sendBixolonLabel = (label, printerName) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Tiempo de espera agotado enviando la etiqueta a Bixolon.')), 10000)
+
+    if (!(
+      typeof window.clearBuffer === 'function' &&
+      typeof window.drawDeviceFont === 'function' &&
+      typeof window.requestPrint === 'function'
+    )) {
+      clearTimeout(timer)
+      reject(new Error('Bixolon Web Print SDK no disponible en el navegador.'))
+      return
+    }
+
+    const onResult = (result) => {
+      clearTimeout(timer)
+      if (result && result.error) {
+        reject(new Error(result.error || 'Error de Bixolon.'))
+        return
+      }
+      resolve(true)
+    }
+
+    const request = label.labelType === 'semielaborado'
+      ? generateLogisticUnitLabelBixolon(label, printerName, onResult, 1)
+      : generateMaterialLabelBixolon(label, printerName, onResult, 1)
+
+    request.catch((error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+  })
+
   const printLotWithBixolon = async (labels, copies) => {
     const printerName = (bixolonName || '').trim() || 'Printer1'
+    const total = labels.length * copies
+    let printed = 0
 
     for (const label of labels) {
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('Tiempo de espera agotado conectando con Bixolon.')), 5000)
-
-        if (!(
-          typeof window.clearBuffer === 'function' &&
-          typeof window.drawDeviceFont === 'function' &&
-          typeof window.requestPrint === 'function'
-        )) {
-          clearTimeout(timer)
-          reject(new Error('Bixolon Web Print SDK no disponible en el navegador.'))
-          return
+      for (let copy = 1; copy <= copies; copy++) {
+        await sendBixolonLabel(label, printerName)
+        printed++
+        if (printed < total) {
+          await sleep(300)
         }
-
-        const onResult = (result) => {
-          clearTimeout(timer)
-          if (result && result.error) {
-            reject(new Error(result.error || 'Error de Bixolon.'))
-            return
-          }
-          resolve(true)
-        }
-
-        if (label.labelType === 'semielaborado') {
-          generateLogisticUnitLabelBixolon(label, printerName, onResult, copies)
-        } else {
-          generateMaterialLabelBixolon(label, printerName, onResult, copies)
-        }
-      })
-      // Pausa entre etiquetas (excepto después de la última) para evitar que el Web Print SDK desordene la cola
-    if (i < labels.length - 1) {
-      await sleep(250)
-    }
+      }
     }
 
     window.localStorage?.setItem('inventory.bixolonPrinter', printerName)
