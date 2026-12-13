@@ -25,6 +25,7 @@ class MatrizController extends Controller
 
         $tunelId = (int) $request->query('tunel_id', 0);
         $tunel = $tunelId ? $tuneles->firstWhere('id', $tunelId) : null;
+        $loadId = (int) $request->query('load_id', 0);
 
         $parametros = [];
         $cargaActiva = null;
@@ -34,12 +35,27 @@ class MatrizController extends Controller
             $tunel->load('parametros');
             $parametros = $tunel->parametrosPorDimension();
 
-            $carga = PreCoolingLoad::with(['folios.tipoProceso', 'tipoProceso'])
-                ->where('tunel_id', $tunel->id)
-                ->whereIn('estado', ['ingresado', 'iniciado'])
-                ->first();
+            $carga = null;
+
+            if ($loadId) {
+                $carga = PreCoolingLoad::with(['folios.tipoProceso', 'tipoProceso'])
+                    ->where('tunel_id', $tunel->id)
+                    ->whereKey($loadId)
+                    ->first();
+            }
+
+            if (! $carga) {
+                $carga = PreCoolingLoad::with(['folios.tipoProceso', 'tipoProceso'])
+                    ->where('tunel_id', $tunel->id)
+                    ->whereIn('estado', ['ingresado', 'iniciado'])
+                    ->first();
+            }
 
             if ($carga) {
+                $esHistorica = ! in_array($carga->estado, ['ingresado', 'iniciado'], true);
+                $camaraDestinoId = $carga->camara_destino_id
+                    ?? $carga->folios->firstWhere('camara_destino_id', '!=', null)?->camara_destino_id;
+
                 $cargaActiva = [
                     'id' => $carga->id,
                     'numero' => $carga->numero,
@@ -47,8 +63,9 @@ class MatrizController extends Controller
                     'tipo_proceso' => $carga->tipoProceso?->codigo,
                     'tipo_proceso_nombre' => $carga->tipoProceso?->nombre,
                     'tunel_id' => $carga->tunel_id,
-                    'camara_destino_id' => $carga->camara_destino_id,
+                    'camara_destino_id' => $camaraDestinoId,
                     'estado' => $carga->estado,
+                    'es_historica' => $esHistorica,
                     'fecha_hora_inicio' => $carga->fecha_hora_inicio?->format('Y-m-d\TH:i'),
                     'fecha_hora_inversion' => $carga->fecha_hora_inversion?->format('Y-m-d\TH:i'),
                     'fecha_hora_termino' => $carga->fecha_hora_termino?->format('Y-m-d\TH:i'),
@@ -64,7 +81,13 @@ class MatrizController extends Controller
                     'atributos' => $carga->atributos,
                 ];
 
-                $folios = $carga->folios->whereNull('fecha_hora_salida')->map(fn ($folio) => [
+                // En un proceso histórico se muestran todos los folios con los que se cargó,
+                // incluidos los que ya registraron salida.
+                $foliosCarga = $esHistorica
+                    ? $carga->folios
+                    : $carga->folios->whereNull('fecha_hora_salida');
+
+                $folios = $foliosCarga->map(fn ($folio) => [
                     'id' => $folio->id,
                     'folio' => $folio->folio,
                     'banda' => $folio->banda,
@@ -83,6 +106,7 @@ class MatrizController extends Controller
                     'temperatura_inversion_exterior' => $folio->temperatura_inversion_exterior,
                     'temperatura_final_interna' => $folio->temperatura_final_interna,
                     'temperatura_final_externa' => $folio->temperatura_final_externa,
+                    'fecha_hora_salida' => $folio->fecha_hora_salida?->format('Y-m-d H:i'),
                     'atributos' => $folio->atributos,
                 ])->values();
             }

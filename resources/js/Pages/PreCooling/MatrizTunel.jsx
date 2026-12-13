@@ -355,6 +355,8 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
     estado: cargaActiva?.estado,
     observaciones: cargaActiva?.observaciones,
   }))
+  const esHistorica = Boolean(cargaActiva?.es_historica)
+  const puedeAsignar = Boolean(cargaActiva) && !esHistorica
   const foliosEnAltura = foliosConProceso.filter((f) => f.altura === alturaActual)
 
   return (
@@ -449,10 +451,15 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
                           <Badge className={ESTADOS[cargaActiva.estado]?.className}>
                             {ESTADOS[cargaActiva.estado]?.label}
                           </Badge>
+                          {esHistorica && (
+                            <Badge variant="outline" className="text-[10px]">Solo lectura</Badge>
+                          )}
                           <span className="text-sm text-gray-600">{cargaActiva.tipo_proceso_nombre}</span>
-                          <Button variant="ghost" size="sm" onClick={openEditarProceso} className="h-7 px-2">
-                            <Pencil className="w-3 h-3" />
-                          </Button>
+                          {!esHistorica && (
+                            <Button variant="ghost" size="sm" onClick={openEditarProceso} className="h-7 px-2">
+                              <Pencil className="w-3 h-3" />
+                            </Button>
+                          )}
                         </div>
                         <div className="text-xs text-gray-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                           {cargaActiva.fecha_hora_inicio && (
@@ -528,7 +535,7 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
                         folios={foliosConProceso}
                         tipoTunel={tunel?.tipo}
                         alturaActual={alturaActual}
-                        canAssign={Boolean(cargaActiva)}
+                        canAssign={puedeAsignar}
                         processStarted={cargaActiva?.estado === 'iniciado'}
                         processInversion={cargaActiva?.estado === 'iniciado' && Boolean(cargaActiva?.fecha_hora_inversion)}
                         codigo={tunel?.codigo}
@@ -567,7 +574,11 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
                                         key={nivel}
                                         type="button"
                                         onClick={() => openDetalleFolio(folioNivel)}
-                                        className="w-full min-h-[68px] flex flex-col items-start gap-1 rounded-md border-2 p-1.5 text-left transition-colors bg-green-50 border-green-300 hover:border-green-500"
+                                        className={`w-full min-h-[68px] flex flex-col items-start gap-1 rounded-md border-2 p-1.5 text-left transition-colors ${
+                                          folioNivel.fecha_hora_salida
+                                            ? 'bg-slate-50 border-slate-300 hover:border-slate-400'
+                                            : 'bg-green-50 border-green-300 hover:border-green-500'
+                                        }`}
                                       >
                                         <div className="flex w-full items-center justify-between gap-1">
                                           <span className="font-mono text-xs font-bold truncate">{folioNivel.folio}</span>
@@ -580,7 +591,7 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
                                           <span className="text-[10px] text-gray-500">{folioNivel.cajas} cajas</span>
                                         )}
                                       </button>
-                                    ) : cargaActiva ? (
+                                    ) : puedeAsignar ? (
                                       <button
                                         key={nivel}
                                         type="button"
@@ -612,12 +623,17 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded bg-green-50 border border-green-300" /> Folio asignado
                 </span>
-                {cargaActiva && (
+                {foliosConProceso.some((f) => f.fecha_hora_salida) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded bg-slate-50 border border-slate-300" /> Folio salido
+                  </span>
+                )}
+                {puedeAsignar && (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded border-2 border-dashed border-gray-200" /> Vacío (asignar)
                   </span>
                 )}
-                {!cargaActiva && (
+                {!puedeAsignar && (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded border border-gray-100 bg-gray-50" /> Sin proceso
                   </span>
@@ -1097,8 +1113,18 @@ export default function MatrizTunel({ tuneles, tunel, parametros, cargaActiva, f
                   <span className="font-medium">Temperatura:</span>{' '}
                   {cellInfo?.temperatura_objetivo != null ? `${cellInfo.temperatura_objetivo} °C` : '—'}
                 </p>
+                <p><span className="font-medium">Salida:</span> {cellInfo?.fecha_hora_salida || '—'}</p>
               </div>
             </div>
+            {(cellInfo?.temperatura_final_interna != null || cellInfo?.temperatura_final_externa != null) && (
+              <div className="mt-3 border-t border-gray-200 pt-3">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Temperaturas finales</p>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  <p><span className="font-medium">Interna:</span> {cellInfo?.temperatura_final_interna ?? '—'} °C</p>
+                  <p><span className="font-medium">Externa:</span> {cellInfo?.temperatura_final_externa ?? '—'} °C</p>
+                </div>
+              </div>
+            )}
             {cellInfo?.atributos && Object.keys(cellInfo.atributos).length > 0 && (
               <div className="flex flex-wrap gap-1 mt-2">
                 {Object.entries(cellInfo.atributos).map(([k, v]) =>

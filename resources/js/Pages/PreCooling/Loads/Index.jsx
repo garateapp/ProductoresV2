@@ -34,11 +34,13 @@ export default function LoadsIndex({ cargas, tuneles }) {
   }
 
   const irAMatriz = (carga) => {
-    router.get(route('prefrio.matriz.tunel'), { tunel_id: carga.tunel_id || cargas.find(c => c.id === carga.id)?.tunel_id }, { preserveState: true })
+    const tunelId = carga.tunel_id || cargas.find((c) => c.id === carga.id)?.tunel_id
+    router.get(route('prefrio.matriz.tunel'), { tunel_id: tunelId, load_id: carga.id }, { preserveState: true })
   }
 
   const verDetalle = (carga) => {
-    router.get(route('prefrio.matriz.tunel'), { tunel_id: cargas.find(c => c.id === carga.id)?.tunel_id }, { preserveState: true })
+    const tunelId = cargas.find((c) => c.id === carga.id)?.tunel_id
+    router.get(route('prefrio.matriz.tunel'), { tunel_id: tunelId, load_id: carga.id }, { preserveState: true })
   }
 
   return (
