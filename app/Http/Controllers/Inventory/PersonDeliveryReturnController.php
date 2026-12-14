@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Exports\PersonDeliveryReturnReportExport;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Inventory\Concerns\AuthorizesInventory;
 use App\Models\InventoryLocation;
@@ -13,6 +14,7 @@ use App\Models\InventoryPersonDeliveryReturn;
 use App\Models\InventoryPersonDeliveryReturnItem;
 use App\Models\Personal;
 use App\Services\Inventory\MovementService;
+use App\Services\Inventory\PersonDeliveryReturnReportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -21,10 +23,73 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Browsershot\Browsershot;
 
 class PersonDeliveryReturnController extends Controller
 {
     use AuthorizesInventory;
+
+    public function __construct(private readonly PersonDeliveryReturnReportService $reportService)
+    {
+    }
+
+    public function index(Request $request): Response
+    {
+        $this->authorizeInventory($request);
+
+        $filters = $this->readFilters($request);
+        $options = $this->reportService->filterOptions();
+
+        $returns = InventoryPersonDeliveryReturn::query()
+            ->with([
+                'creator:id,name',
+                'destinationLocation:id,nombre,codigo',
+                'movement:id,folio,estado',
+                'items.material:id,codigo,nombre,unit_id',
+                'items.material.unit:id,codigo',
+                'items.deliveryItem.delivery:id,codigo,numero_referencia',
+            ])
+            ->when($filters['date_from'] !== '', fn ($query) => $query->whereDate('returned_at', '>=', $filters['date_from']))
+            ->when($filters['date_to'] !== '', fn ($query) => $query->whereDate('returned_at', '<=', $filters['date_to']))
+            ->when($filters['material_id'] !== '', fn ($query) => $query->whereHas(
+                'items',
+                fn ($items) => $items->where('material_id', (int) $filters['material_id'])
+            ))
+            ->when($filters['area'] !== '', fn ($query) => $query->whereRaw(
+                "COALESCE(NULLIF(TRIM(person_area), ''), ?) = ?",
+                [PersonDeliveryReturnReportService::AREA_SIN_DEFINIR, $filters['area']]
+            ))
+            ->when($filters['person_id'] !== '', fn ($query) => $query->where('person_id', (int) $filters['person_id']))
+            ->latest('returned_at')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (InventoryPersonDeliveryReturn $return) => $this->presentReturn($return));
+
+        return Inertia::render('Inventory/PersonDeliveries/ReturnIndex', [
+            'returns' => $returns,
+            'filters' => $filters,
+            'materials' => $options['materials'],
+            'people' => $options['people'],
+            'areas' => $options['areas'],
+        ]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $this->authorizeInventory($request);
+
+        $filters = $this->readFilters($request);
+        $detail = $this->reportService->detail($filters);
+        $consolidated = $this->reportService->consolidatedByArea($detail);
+
+        $filename = 'reporte-devolucion-materiales-personas-'.now()->format('Ymd_His').'.xlsx';
+
+        return Excel::download(
+            new PersonDeliveryReturnReportExport($consolidated, $detail->all(), $this->reportMeta($filters)),
+            $filename
+        );
+    }
 
     public function create(Request $request): Response
     {
@@ -216,8 +281,163 @@ class PersonDeliveryReturnController extends Controller
         });
 
         return redirect()
-            ->route('inventory.person-deliveries.index')
+            ->route('inventory.person-deliveries.returns.show', $return)
             ->with('success', 'Devolución registrada y stock ingresado a Bodega Central.');
+    }
+
+    public function show(Request $request, InventoryPersonDeliveryReturn $personDeliveryReturn): Response
+    {
+        $this->authorizeInventory($request);
+
+        $personDeliveryReturn = $this->loadReturnForAct($personDeliveryReturn);
+
+        return Inertia::render('Inventory/PersonDeliveries/ReturnShow', [
+            'deliveryReturn' => $this->presentReturn($personDeliveryReturn, true),
+        ]);
+    }
+
+    public function pdf(Request $request, InventoryPersonDeliveryReturn $personDeliveryReturn)
+    {
+        $this->authorizeInventory($request);
+
+        $personDeliveryReturn = $this->loadReturnForAct($personDeliveryReturn);
+
+        $html = view('reports.inventory_person_delivery_return', [
+            'deliveryReturn' => $personDeliveryReturn,
+        ])->render();
+
+        $pdfRelative = 'Acta_Devolucion_'.$personDeliveryReturn->codigo.'.pdf';
+        $pdfPath = storage_path('app/public/'.$pdfRelative);
+        $tmpDir = storage_path('app/browsershot-temp');
+        if (! is_dir($tmpDir)) {
+            mkdir($tmpDir, 0755, true);
+        }
+        $chrome = env('BROWSERSHOT_CHROME_PATH', '/home/forge/.cache/puppeteer/chrome/linux-139.0.7258.138/chrome-linux64/chrome');
+
+        $browsershot = Browsershot::html($html)
+            ->setTemporaryDirectory($tmpDir)
+            ->setOption('headless', true)
+            ->noSandbox()
+            ->addChromiumArguments([
+                '--no-sandbox',
+                '--disable-dev-shm-usage',
+                '--disable-gpu',
+                '--font-render-hinting=none',
+                '--headless=new',
+            ])
+            ->waitUntilNetworkIdle()
+            ->wait(15)
+            ->setViewport(1920, 1080)
+            ->margins(12, 12, 12, 12)
+            ->landscape(false)
+            ->showBackground();
+
+        if (config('app.env') !== 'local') {
+            $browsershot = $browsershot
+                ->setChromePath($chrome)
+                ->setOption('executablePath', $chrome);
+        }
+
+        $browsershot->savePdf($pdfPath);
+
+        $filename = 'Acta_Devolucion_'.$personDeliveryReturn->codigo.'.pdf';
+        if (! file_exists($pdfPath)) {
+            abort(500, 'El archivo PDF no se pudo generar correctamente.');
+        }
+
+        return response()->file($pdfPath, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
+    private function readFilters(Request $request): array
+    {
+        return $this->reportService->normalizeFilters([
+            'date_from' => $request->input('date_from', ''),
+            'date_to' => $request->input('date_to', ''),
+            'material_id' => $request->input('material_id', ''),
+            'area' => $request->input('area', ''),
+            'person_id' => $request->input('person_id', ''),
+        ]);
+    }
+
+    private function reportMeta(array $filters): array
+    {
+        $materialLabel = 'TODOS';
+        if ($filters['material_id'] !== '') {
+            $material = InventoryMaterial::query()->find((int) $filters['material_id']);
+            $materialLabel = $material ? $material->codigo.' · '.$material->nombre : 'TODOS';
+        }
+
+        $personLabel = 'TODOS';
+        if ($filters['person_id'] !== '') {
+            $person = Personal::query()->find((int) $filters['person_id']);
+            $personLabel = $person ? $person->nombre : 'TODOS';
+        }
+
+        return [
+            'generated_at' => now()->format('d-m-Y H:i'),
+            'filters' => [
+                'Desde' => $filters['date_from'] !== '' ? date('d-m-Y', strtotime($filters['date_from'])) : 'SIN FILTRO',
+                'Hasta' => $filters['date_to'] !== '' ? date('d-m-Y', strtotime($filters['date_to'])) : 'SIN FILTRO',
+                'Material' => $materialLabel,
+                'Área' => $filters['area'] !== '' ? $filters['area'] : 'TODAS',
+                'Persona' => $personLabel,
+            ],
+        ];
+    }
+
+    private function loadReturnForAct(InventoryPersonDeliveryReturn $personDeliveryReturn): InventoryPersonDeliveryReturn
+    {
+        return $personDeliveryReturn->load([
+            'creator:id,name',
+            'destinationLocation:id,nombre,codigo',
+            'movement:id,folio,estado,ledger_hash',
+            'items.material:id,codigo,nombre,unit_id',
+            'items.material.unit:id,codigo',
+            'items.deliveryItem.delivery:id,codigo,numero_referencia',
+        ]);
+    }
+
+    private function presentReturn(InventoryPersonDeliveryReturn $return, bool $includeDetails = false): array
+    {
+        return [
+            'id' => $return->id,
+            'codigo' => $return->codigo,
+            'person_name' => $return->person_name,
+            'person_position' => $return->person_position,
+            'person_area' => $return->person_area,
+            'returned_at' => optional($return->returned_at)->toISOString(),
+            'notes' => $return->notes,
+            'creator' => $return->creator ? [
+                'id' => $return->creator->id,
+                'name' => $return->creator->name,
+            ] : null,
+            'destination_location' => $return->destinationLocation ? [
+                'id' => $return->destinationLocation->id,
+                'codigo' => $return->destinationLocation->codigo ?? null,
+                'nombre' => $return->destinationLocation->nombre,
+            ] : null,
+            'movement' => $return->movement ? [
+                'id' => $return->movement->id,
+                'folio' => $return->movement->folio,
+                'estado' => $return->movement->estado,
+                'ledger_hash' => $return->movement->ledger_hash ?? null,
+            ] : null,
+            'items' => $return->items->map(fn ($item) => [
+                'id' => $item->id,
+                'cantidad' => (float) $item->cantidad,
+                'source_delivery_codigo' => $item->deliveryItem?->delivery?->codigo,
+                'source_delivery_referencia' => $item->deliveryItem?->delivery?->numero_referencia,
+                'material' => $item->material ? [
+                    'id' => $item->material->id,
+                    'codigo' => $item->material->codigo,
+                    'nombre' => $item->material->nombre,
+                    'unit' => $item->material->unit?->codigo,
+                ] : null,
+            ])->values(),
+        ];
     }
 
     private function normalizeItems(array $items): Collection
@@ -351,4 +571,3 @@ class PersonDeliveryReturnController extends Controller
         ];
     }
 }
-

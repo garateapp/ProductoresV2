@@ -486,9 +486,13 @@ Route::middleware('auth')->group(function () {
         Route::patch('returns/{return}/status', [App\Http\Controllers\Inventory\ReturnController::class, 'updateStatus'])->name('returns.update-status');
         Route::post('returns/{return}/generate-transfer', [App\Http\Controllers\Inventory\ReturnController::class, 'generateTransfer'])->name('returns.generate-transfer');
         Route::get('person-deliveries/export-excel', [App\Http\Controllers\Inventory\PersonDeliveryController::class, 'exportExcel'])->name('person-deliveries.export-excel');
+        Route::get('person-deliveries/returns', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'index'])->name('person-deliveries.returns.index');
+        Route::get('person-deliveries/returns/export-excel', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'exportExcel'])->name('person-deliveries.returns.export-excel');
         Route::get('person-deliveries/returns/create', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'create'])->name('person-deliveries.returns.create');
         Route::get('person-deliveries/returns/person/{personal}/items', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'personItems'])->name('person-deliveries.returns.person-items');
         Route::post('person-deliveries/returns', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'store'])->name('person-deliveries.returns.store');
+        Route::get('person-deliveries/returns/{person_delivery_return}', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'show'])->name('person-deliveries.returns.show');
+        Route::get('person-deliveries/returns/{person_delivery_return}/pdf', [App\Http\Controllers\Inventory\PersonDeliveryReturnController::class, 'pdf'])->name('person-deliveries.returns.pdf');
         Route::get('person-deliveries/{person_delivery}/pdf', [App\Http\Controllers\Inventory\PersonDeliveryController::class, 'pdf'])->name('person-deliveries.pdf');
         Route::post('person-deliveries/{person_delivery}/reverse', [App\Http\Controllers\Inventory\PersonDeliveryController::class, 'reverse'])->name('person-deliveries.reverse');
         Route::resource('person-deliveries', App\Http\Controllers\Inventory\PersonDeliveryController::class)->only(['index', 'create', 'store', 'show'])->names('person-deliveries');
@@ -628,4 +632,5 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
 

@@ -116,6 +116,12 @@ export default function PersonDeliveriesIndex({ deliveries, filters = {}, materi
         <div className="flex items-center justify-between gap-4">
           <h2 className="font-semibold text-xl text-gray-800 leading-tight">Entrega de Materiales a Personas</h2>
           <div className="flex items-center gap-2">
+            <Link href={route('inventory.person-deliveries.returns.index')}>
+              <Button variant="outline">
+                <FileText className="w-4 h-4 mr-2" />
+                Devoluciones
+              </Button>
+            </Link>
             <Link href={route('inventory.person-deliveries.returns.create')}>
               <Button variant="outline">
                 <RotateCcw className="w-4 h-4 mr-2" />
@@ -375,4 +381,5 @@ export default function PersonDeliveriesIndex({ deliveries, filters = {}, materi
     </AuthenticatedLayout>
   )
 }
+
 
