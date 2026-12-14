@@ -53,3 +53,4 @@ class InventoryPersonDeliveryReturn extends Model
         return $this->hasMany(InventoryPersonDeliveryReturnItem::class, 'person_delivery_return_id');
     }
 }
+

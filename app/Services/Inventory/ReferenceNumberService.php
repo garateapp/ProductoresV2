@@ -9,6 +9,7 @@ use RuntimeException;
 class ReferenceNumberService
 {
     public const PERSON_DELIVERY_KEY = 'inventory.person_delivery.referencia';
+    public const PERSON_DELIVERY_RETURN_KEY = 'inventory.person_delivery_return.referencia';
 
     /**
      * Reserva el siguiente correlativo de la secuencia indicada.
@@ -59,3 +60,4 @@ class ReferenceNumberService
         }
     }
 }
+

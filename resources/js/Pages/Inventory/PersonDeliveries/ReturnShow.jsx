@@ -18,7 +18,7 @@ export default function PersonDeliveryReturnShow({ deliveryReturn }) {
       header={
         <div className="flex items-center justify-between gap-4 print:hidden">
           <h2 className="font-semibold text-xl text-gray-800 leading-tight">
-            Acta de Devolución {deliveryReturn.codigo}
+            Acta de Devolución {deliveryReturn.numero_referencia ? `N° ` : deliveryReturn.codigo}
           </h2>
           <div className="flex gap-2">
             <Link href={route('inventory.person-deliveries.returns.index')}>
@@ -47,7 +47,7 @@ export default function PersonDeliveryReturnShow({ deliveryReturn }) {
                 <div className="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <p className="text-sm uppercase tracking-wide text-slate-500">Acta de Devolución de Materiales</p>
-                    <p className="mt-2 text-2xl font-bold">{deliveryReturn.codigo}</p>
+                    {deliveryReturn.numero_referencia && (<div className="mt-2 inline-flex items-center rounded-md border-2 border-slate-900 px-4 py-2"><div><p className="text-[10px] uppercase tracking-widest text-slate-500">N° Referencia</p><p className="text-3xl font-bold tabular-nums leading-none">{deliveryReturn.numero_referencia}</p></div></div>)}\n                    <p className="mt-2 font-mono text-xs text-slate-500">{deliveryReturn.codigo}</p>
                     <p className="mt-1 text-sm text-slate-500">Ingreso a Bodega Central</p>
                   </div>
                   <div className="text-sm text-slate-600 sm:text-right">
@@ -153,3 +153,4 @@ function Info({ label, value }) {
     </div>
   )
 }
+

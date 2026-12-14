@@ -184,7 +184,7 @@ class PersonDeliveryReturnController extends Controller
         ]);
     }
 
-    public function store(Request $request, MovementService $movementService): RedirectResponse
+    public function store(Request $request, MovementService $movementService, ReferenceNumberService $referenceNumbers): RedirectResponse
     {
         $this->authorizeInventory($request);
 
@@ -209,7 +209,7 @@ class PersonDeliveryReturnController extends Controller
             ]);
         }
 
-        $return = DB::transaction(function () use ($data, $items, $movementService, $request): InventoryPersonDeliveryReturn {
+        $return = DB::transaction(function () use ($data, $items, $movementService, $referenceNumbers, $request): InventoryPersonDeliveryReturn {
             $central = $this->resolveCentralLocation(true);
             $person = filled($data['person_id'] ?? null)
                 ? Personal::query()->findOrFail((int) $data['person_id'])
@@ -229,9 +229,11 @@ class PersonDeliveryReturnController extends Controller
 
             $resolvedItems = $this->resolveItems($items, $person);
             $code = 'DEV-PERS-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
+            $referenceNumber = $referenceNumbers->next(ReferenceNumberService::PERSON_DELIVERY_RETURN_KEY);
 
             $deliveryReturn = InventoryPersonDeliveryReturn::query()->create([
                 'codigo' => $code,
+                'numero_referencia' => $referenceNumber,
                 'created_by' => (int) $request->user()->id,
                 'destination_location_id' => $central->id,
                 'person_id' => $person?->id,
@@ -262,6 +264,7 @@ class PersonDeliveryReturnController extends Controller
                 'metadata' => [
                     'workflow' => 'person_delivery_return',
                     'person_delivery_return_id' => $deliveryReturn->id,
+                    'numero_referencia' => $deliveryReturn->numero_referencia,
                     'person_id' => $person?->id,
                     'person_name' => $deliveryReturn->person_name,
                     'person_area' => $deliveryReturn->person_area,
@@ -405,6 +408,7 @@ class PersonDeliveryReturnController extends Controller
         return [
             'id' => $return->id,
             'codigo' => $return->codigo,
+            'numero_referencia' => $return->numero_referencia,
             'person_name' => $return->person_name,
             'person_position' => $return->person_position,
             'person_area' => $return->person_area,
@@ -571,3 +575,4 @@ class PersonDeliveryReturnController extends Controller
         ];
     }
 }
+

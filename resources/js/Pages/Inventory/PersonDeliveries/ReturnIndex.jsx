@@ -123,6 +123,7 @@ export default function PersonDeliveryReturnIndex({ returns, filters = {}, mater
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-24">N° Ref.</TableHead>
                     <TableHead>Acta</TableHead>
                     <TableHead>Fecha</TableHead>
                     <TableHead>Persona</TableHead>
@@ -137,6 +138,7 @@ export default function PersonDeliveryReturnIndex({ returns, filters = {}, mater
                 <TableBody>
                   {returns.data.map((item) => (
                     <TableRow key={item.id}>
+                      <TableCell className="text-lg font-bold tabular-nums">{item.numero_referencia ?? '-'}</TableCell>
                       <TableCell className="font-mono text-xs">{item.codigo}</TableCell>
                       <TableCell>{formatDate(item.returned_at)}</TableCell>
                       <TableCell className="font-medium">{item.person_name || '-'}</TableCell>
@@ -175,7 +177,7 @@ export default function PersonDeliveryReturnIndex({ returns, filters = {}, mater
                   ))}
                   {!returns.data.length ? (
                     <TableRow>
-                      <TableCell colSpan={9} className="py-8 text-center text-sm text-slate-500">Sin devoluciones para los filtros seleccionados.</TableCell>
+                      <TableCell colSpan={10} className="py-8 text-center text-sm text-slate-500">Sin devoluciones para los filtros seleccionados.</TableCell>
                     </TableRow>
                   ) : null}
                 </TableBody>
@@ -205,3 +207,4 @@ export default function PersonDeliveryReturnIndex({ returns, filters = {}, mater
     </AuthenticatedLayout>
   )
 }
+

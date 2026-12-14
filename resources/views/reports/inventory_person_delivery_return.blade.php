@@ -36,8 +36,7 @@
         <img class="logo" src="{{ asset('img/logo_garate.png') }}" alt="Gárate Hermanos">
         <div class="folio">
             <div class="reference">
-                <span class="reference-label">Acta de devolución</span>
-                <span class="reference-value">{{ $deliveryReturn->codigo }}</span>
+                <span class="reference-label">N° Referencia</span>`n                <span class="reference-value">{{ $deliveryReturn->numero_referencia ?? '-' }}</span>
             </div>
             <div class="folio-label" style="margin-top: 8px">Devolución de materiales</div>
             <div class="internal-code">{{ $deliveryReturn->codigo }}</div>
@@ -132,3 +131,4 @@
 </main>
 </body>
 </html>
+
