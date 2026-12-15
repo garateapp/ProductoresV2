@@ -9,7 +9,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Carbon\Carbon;
 
 class FolioDeductionController extends Controller
 {
@@ -18,10 +17,12 @@ class FolioDeductionController extends Controller
         $validated = $request->validate([
             'processNumber' => ['required', 'string'],
             'barcode' => ['required', 'string'],
+            'turnoId' => ['nullable', 'integer'],
         ]);
 
         $processId = $validated['processNumber'];
         $folio = $validated['barcode'];
+        $turnoId = $validated['turnoId'] ?? null;
         Log::debug("Received request to deduct folio {$folio} for process {$processId}");
         // Validación local opcional para reembalaje:
         // si el número coincide con un proceso de planificación local y este contiene lotes
@@ -78,13 +79,14 @@ class FolioDeductionController extends Controller
         ->where('destruccion_tipo','')
         ->where('destruccion_id',0)
         ->get();
+
          $produccion = DB::connection('sqlsrv')
             ->table('PKG_G_Produccion')
             ->where('numero_i', $processId)
             ->select('id', 'numero_i')
             ->first();
 
-        if( !$foliosLote->contains('folio', $folio)){
+        if( !$foliosLote->contains('folio', strtoupper($folio)) ) {
             Log::warning("Folio {$folio} is not valid for process {$processId}");
             return response()->json([
                 'success' => false,
@@ -151,29 +153,10 @@ class FolioDeductionController extends Controller
             'quantity' => 1,
             'scanned_at' => now(),
         ]);
-        $now = Carbon::now()->format('H:i:s'); // hora actual
-        $turno=DB::connection('sqlsrv')
-        ->table('PRO_P_Turnos')
-         ->where(function ($q) use ($now) {
-        // NO cruza medianoche: inicio < termino  AND now in [inicio, termino)
-        $q->whereRaw('CAST(hora_inicio AS time) < CAST(hora_termino AS time)')
-          ->whereRaw('CAST(? AS time) >= CAST(hora_inicio AS time)', [$now])
-          ->whereRaw('CAST(? AS time) <  CAST(hora_termino AS time)', [$now]);
-    })
-    ->orWhere(function ($q) use ($now) {
-        // SÍ cruza medianoche: inicio > termino AND (now >= inicio OR now < termino)
-        $q->whereRaw('CAST(hora_inicio AS time) > CAST(hora_termino AS time)')
-          ->where(function ($q2) use ($now) {
-              $q2->whereRaw('CAST(? AS time) >= CAST(hora_inicio AS time)', [$now])
-                 ->orWhereRaw('CAST(? AS time) <  CAST(hora_termino AS time)', [$now]);
-          });
-    })
-    ->first();
-    $turnoId = $turno?->id;
         $totalDeductions = FolioDeduction::where('process_id', $produccion->id)->count();
 
         if ($turnoId === null) {
-            Log::warning("No se encontró turno activo para folio {$folio} (hora {$now}). Se actualiza PKG_Stock_Det sin id_pro_p_turno_destruccion.");
+            Log::warning("No se envió turnoId para folio {$folio}. Se actualiza PKG_Stock_Det sin id_pro_p_turno_destruccion.");
         }
 
         $stockUpdateData = [
