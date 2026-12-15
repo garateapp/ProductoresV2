@@ -106,7 +106,7 @@ class SqlServerReader
                            $aggSelect
                       FROM {$view}
                      WHERE folio IN ({$placeholders})
-                     --AND  creacion_tipo in ('PRN','REI','RCL','RPL')  
+                     --AND  creacion_tipo in ('PRN','REI','RCL','RPL')
                      GROUP BY $groupByClause
                      $orderClause
                     SQL,
@@ -159,11 +159,11 @@ class SqlServerReader
                            d.recepciones_trazabilidad AS lote,
                            d.c_productor_original AS productorReal,
                            d.c_productor AS productor,
-                           d.id_variedad AS variedadReal,
+                           (SELECT id_variedad FROM PRO_P_Variedades as pv WHERE pv.codigo=d.c_variedad_original) AS variedadReal,
                            d.id_variedad AS variedadComercial,
                            d.fecha_produccion AS fechaEmbalaje,
                            d.c_calibre AS calibre,
-                            d.cantidad AS cajas,
+                           d.cantidad AS cajas,
                            d.peso_std_embalaje AS kilos,
                            '' AS clasificacion,
                            d.id_categoria AS categoria,
@@ -187,7 +187,7 @@ class SqlServerReader
                            d.recepciones_trazabilidad AS lote,
                            d.c_productor_original AS productorReal,
                            d.c_productor AS productor,
-                           d.id_variedad AS variedadReal,
+                            (SELECT id_variedad FROM PRO_P_Variedades as pv WHERE pv.codigo=d.c_variedad_original) AS variedadReal,
                            d.id_variedad AS variedadComercial,
                            d.fecha_produccion AS fechaEmbalaje,
                            d.c_calibre AS calibre,
@@ -247,7 +247,7 @@ class SqlServerReader
                            d.recepciones_trazabilidad AS lote,
                            d.c_productor_original AS productorReal,
                            d.c_productor AS productor,
-                           d.id_variedad AS variedadReal,
+                           (SELECT id_variedad FROM PRO_P_Variedades as pv WHERE pv.codigo=d.c_variedad_original) AS variedadReal,
                            d.id_variedad AS variedadComercial,
                            d.fecha_produccion AS fechaEmbalaje,
                            d.c_calibre AS calibre,

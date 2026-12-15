@@ -389,7 +389,7 @@ class GarcesPalletBoxService
                         'folio' => $item['folio'],
                         'fechaTarja' => $this->formatDate($item['fecha_produccion'] ?? null),
                         'tipoTarja' => (string) $tipoTarja,
-                        'especie' => "21",//$translated['especie'] ?? (string) ($cab->id_especie ?? ($cab->c_especie ?? '')),
+                        'especie' => $translated['especie'] ?? (string) ($cab->id_especie ?? ($cab->c_especie ?? '')),
                         'variedad' => $translated['variedad'] ?? (string) ($cab->id_variedad ?? ($cab->c_variedad ?? '')),
                         'envase' => $envase,
                         'embalaje' => $embalaje,

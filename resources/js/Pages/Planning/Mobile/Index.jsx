@@ -203,6 +203,14 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
   const disponibles = resumen.disponibles || {}
   const velocidadPorLinea = groupVelocidadPorLinea(velocidad)
 
+  const hayCereza = grupos.some((turno) =>
+    turno.lineas.some((linea) =>
+      linea.procesos.some((proceso) =>
+        String(proceso.especie ?? '').trim().toLowerCase() === 'cereza'
+      )
+    )
+  )
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       router.reload({ only: ['velocidad'], preserveState: true, preserveScroll: true })
@@ -299,26 +307,28 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
               <div className="text-lg font-bold text-emerald-800">{formatNumber(disponibles.kilos)} kg</div>
               <div className="text-[11px] text-emerald-700">{formatNumber(disponibles.lotes)} lotes</div>
             </div>
-            {velocidadPorLinea.length > 0 ? (
-              velocidadPorLinea.map((linea) => (
-                <div key={linea.linea_codigo} className="col-span-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="text-[11px] text-sky-700">Velocidad · {linea.linea}</div>
-                      <div className="text-[11px] text-sky-700">{linea.turnos || 'Unitec en vivo'}</div>
+            {hayCereza ? (
+              velocidadPorLinea.length > 0 ? (
+                velocidadPorLinea.map((linea) => (
+                  <div key={linea.linea_codigo} className="col-span-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-[11px] text-sky-700">Velocidad · {linea.linea}</div>
+                        <div className="text-[11px] text-sky-700">{linea.turnos || 'Unitec en vivo'}</div>
+                      </div>
+                      <div className="text-lg font-bold text-sky-900">{formatNumber(linea.kg_hora, 0)} kg/h</div>
                     </div>
-                    <div className="text-lg font-bold text-sky-900">{formatNumber(linea.kg_hora, 0)} kg/h</div>
+                    <div className="mt-1 text-[10px] text-sky-600">Actualiza cada 2 min</div>
                   </div>
-                  <div className="mt-1 text-[10px] text-sky-600">Actualiza cada 2 min</div>
+                ))
+              ) : (
+                <div className="col-span-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+                  <div className="text-[11px] text-sky-700">Velocidad · todas las líneas</div>
+                  <div className="text-lg font-bold text-sky-900">—</div>
+                  <div className="text-[10px] text-sky-700">Unitec en vivo · actualiza cada 2 min</div>
                 </div>
-              ))
-            ) : (
-              <div className="col-span-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
-                <div className="text-[11px] text-sky-700">Velocidad · todas las líneas</div>
-                <div className="text-lg font-bold text-sky-900">—</div>
-                <div className="text-[11px] text-sky-700">Unitec en vivo · actualiza cada 2 min</div>
-              </div>
-            )}
+              )
+            ) : null}
           </section>
 
           {enCurso.length > 0 ? (
