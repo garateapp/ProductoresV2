@@ -33,26 +33,26 @@ class FolioDeductionController extends Controller
                 ->find((int) $processId);
         }
 
-        if ($localProcess) {
-            $plannedFolios = $localProcess->lots
-                ->filter(fn ($l) => strtolower(trim((string) ($l->source_type ?? ''))) === 'reembalaje')
-                ->pluck('source_key')
-                ->map(fn ($v) => trim((string) $v))
-                ->filter(fn ($v) => $v !== '')
-                ->unique()
-                ->values();
+        // if ($localProcess) {
+        //     $plannedFolios = $localProcess->lots
+        //         ->filter(fn ($l) => strtolower(trim((string) ($l->source_type ?? ''))) === 'reembalaje')
+        //         ->pluck('source_key')
+        //         ->map(fn ($v) => trim((string) $v))
+        //         ->filter(fn ($v) => $v !== '')
+        //         ->unique()
+        //         ->values();
 
-            if ($plannedFolios->isNotEmpty() && ! $plannedFolios->contains($folio)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Folio no planificado para este reembalaje',
-                    'error' => [
-                        'code' => 'FOLIO_NOT_PLANNED',
-                        'details' => "El folio {$folio} no está planificado en el proceso {$processId}",
-                    ],
-                ], 400);
-            }
-        }
+        //     if ($plannedFolios->isNotEmpty() && ! $plannedFolios->contains($folio)) {
+        //         return response()->json([
+        //             'success' => false,
+        //             'message' => 'Folio no planificado para este reembalaje',
+        //             'error' => [
+        //                 'code' => 'FOLIO_NOT_PLANNED',
+        //                 'details' => "El folio {$folio} no está planificado en el proceso {$processId}",
+        //             ],
+        //         ], 400);
+        //     }
+        // }
 
 
         //$packingProcessLot = PackingProcessLot::where('process_id', $processId)->first();
