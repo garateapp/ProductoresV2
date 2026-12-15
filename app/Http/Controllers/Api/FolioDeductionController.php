@@ -22,7 +22,7 @@ class FolioDeductionController extends Controller
 
         $processId = $validated['processNumber'];
         $folio = $validated['barcode'];
-
+        Log::debug("Received request to deduct folio {$folio} for process {$processId}");
         // Validación local opcional para reembalaje:
         // si el número coincide con un proceso de planificación local y este contiene lotes
         // de reembalaje, exigimos que el folio esté planificado en source_key.
@@ -83,6 +83,7 @@ class FolioDeductionController extends Controller
             ->where('numero_i', $processId)
             ->select('id', 'numero_i')
             ->first();
+            Log::debug("Validating folio {$folio} against process {$processId}. Found folios for lote {$lote_recepcion}: " . $foliosLote->pluck('folio')->implode(', '));
 
         if( !$foliosLote->contains('folio', $folio)){
             return response()->json([
