@@ -84,7 +84,7 @@ class FolioDeductionController extends Controller
             ->select('id', 'numero_i')
             ->first();
             Log::debug("Validating folio {$folio} against process {$processId}. Found folios for lote {$lote_recepcion}: " . $foliosLote->pluck('folio')->implode(', '));
-
+            Log::info("foliosLote",$foliosLote);
         if( !$foliosLote->contains('folio', $folio)){
             return response()->json([
                 'success' => false,
