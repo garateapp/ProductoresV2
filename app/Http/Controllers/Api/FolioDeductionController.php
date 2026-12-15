@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\FolioDeduction;
+use App\Models\PackingLineMonitor;
 use App\Models\PackingProcess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,26 +35,26 @@ class FolioDeductionController extends Controller
                 ->find((int) $processId);
         }
 
-        // if ($localProcess) {
-        //     $plannedFolios = $localProcess->lots
-        //         ->filter(fn ($l) => strtolower(trim((string) ($l->source_type ?? ''))) === 'reembalaje')
-        //         ->pluck('source_key')
-        //         ->map(fn ($v) => trim((string) $v))
-        //         ->filter(fn ($v) => $v !== '')
-        //         ->unique()
-        //         ->values();
+        if ($localProcess) {
+            $plannedFolios = $localProcess->lots
+                ->filter(fn ($l) => strtolower(trim((string) ($l->source_type ?? ''))) === 'reembalaje')
+                ->pluck('source_key')
+                ->map(fn ($v) => trim((string) $v))
+                ->filter(fn ($v) => $v !== '')
+                ->unique()
+                ->values();
 
-        //     if ($plannedFolios->isNotEmpty() && ! $plannedFolios->contains($folio)) {
-        //         return response()->json([
-        //             'success' => false,
-        //             'message' => 'Folio no planificado para este reembalaje',
-        //             'error' => [
-        //                 'code' => 'FOLIO_NOT_PLANNED',
-        //                 'details' => "El folio {$folio} no está planificado en el proceso {$processId}",
-        //             ],
-        //         ], 400);
-        //     }
-        // }
+            if ($plannedFolios->isNotEmpty() && ! $plannedFolios->contains($folio)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Folio no planificado para este reembalaje',
+                    'error' => [
+                        'code' => 'FOLIO_NOT_PLANNED',
+                        'details' => "El folio {$folio} no está planificado en el proceso {$processId}",
+                    ],
+                ], 400);
+            }
+        }
 
 
         //$packingProcessLot = PackingProcessLot::where('process_id', $processId)->first();
@@ -156,6 +157,30 @@ class FolioDeductionController extends Controller
             'scanned_at' => now(),
         ]);
         $totalDeductions = FolioDeduction::where('process_id', $produccion->id)->count();
+
+        // Vincular proceso SQL al monitor de línea al descontar el primer folio
+        if ($totalDeductions === 1 && $localProcess) {
+            $packingLineId = null;
+            if (is_array($localProcess->included_packing_line_ids) && ! empty($localProcess->included_packing_line_ids)) {
+                $packingLineId = (int) $localProcess->included_packing_line_ids[0];
+            }
+
+            if ($packingLineId !== null) {
+                PackingLineMonitor::query()->updateOrCreate(
+                    [
+                        'packing_line_id' => $packingLineId,
+                        'fecha' => $localProcess->fecha ?? now()->toDateString(),
+                        'shift_id' => $localProcess->shift_id,
+                    ],
+                    [
+                        'sqlsrv_production_id' => (int) $produccion->id,
+                        'sqlsrv_production_number' => (string) $produccion->numero_i,
+                        'linked_by' => $request->user()?->id,
+                        'linked_at' => now(),
+                    ]
+                );
+            }
+        }
 
         if ($turnoId === null) {
             Log::warning("No se envió turnoId para folio {$folio}. Se actualiza PKG_Stock_Det sin id_pro_p_turno_destruccion.");

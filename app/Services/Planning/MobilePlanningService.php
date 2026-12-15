@@ -2,6 +2,7 @@
 
 namespace App\Services\Planning;
 
+use App\Models\FolioDeduction;
 use App\Models\PackingLine;
 use App\Models\PackingProcess;
 use App\Models\PackingProcessLot;
@@ -65,7 +66,17 @@ class MobilePlanningService
 
             $avance = $avances[ProcessProgressSqlsrvService::normalizeProcessNumber($fila['numproceso'] ?? '')] ?? null;
             $fila['procesando'] = $avance !== null;
-            $fila['porcentaje_avance'] = $avance['porcentaje_avance'] ?? null;
+
+            if (strcasecmp(trim((string) ($fila['especie'] ?? '')), 'Cherries') !== 0 && $avance !== null) {
+                $folioProgreso = $this->folioProgreso($fila['numproceso'] ?? '');
+                $fila['porcentaje_avance'] = $folioProgreso['porcentaje_avance'];
+                $fila['kilos_vaciados'] = $folioProgreso['kilos_vaciados'];
+                $fila['kilos_planificados'] = $folioProgreso['kilos_planificados'];
+                $fila['avance_fuente'] = 'folios';
+            } else {
+                $fila['porcentaje_avance'] = $avance['porcentaje_avance'] ?? null;
+                $fila['avance_fuente'] = 'unitec';
+            }
             $fila['avance'] = $avance;
 
             return $fila;
@@ -175,6 +186,7 @@ class MobilePlanningService
                             'turno' => $turno,
                             'planned' => true,
                             'estado' => 'Planificado',
+                            'especie' => trim((string) ($process->especie ?? '')),
                             'detalle' => [
                                 'productor' => trim((string) ($lot->n_productor ?? $lot->csg_productor ?? '')) ?: '—',
                                 'exportadora' => trim((string) ($process->exportadora ?? '')) ?: '(sin exportadora)',
@@ -193,6 +205,30 @@ class MobilePlanningService
                     ->filter();
             })
             ->values();
+    }
+
+    private function folioProgreso(string $numproceso): array
+    {
+        $numproceso = trim($numproceso);
+        if ($numproceso === '') {
+            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0];
+        }
+
+        $process = PackingProcess::where('numproceso', $numproceso)->first();
+        if (! $process) {
+            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0];
+        }
+
+        $descontados = FolioDeduction::where('process_id', $process->id)->count();
+        $planificados = PackingProcessLot::where('process_id', $process->id)->count();
+
+        $porcentaje = $planificados > 0 ? round(($descontados / $planificados) * 100, 1) : 0;
+
+        return [
+            'porcentaje_avance' => $porcentaje,
+            'kilos_vaciados' => (float) $descontados,
+            'kilos_planificados' => (float) $planificados,
+        ];
     }
 
     private function availableRows(
@@ -285,15 +321,18 @@ class MobilePlanningService
                                 return $fila['planned'] ? $fila['numproceso'] : 'Sin proceso';
                             })
                             ->map(function (Collection $procesoRows, string $proceso) {
-                                $avance = $procesoRows->firstWhere('planned', true)['avance'] ?? null;
+                                $filaPlanned = $procesoRows->firstWhere('planned', true) ?? null;
+                                $avance = $filaPlanned !== null ? ($filaPlanned['avance'] ?? null) : null;
 
                                 return [
                                     'proceso' => $proceso,
                                     'procesando' => $avance !== null,
                                     'avance' => $avance,
-                                    'porcentaje_avance' => $avance['porcentaje_avance'] ?? null,
-                                    'kilos_planificados' => $avance['kilos_planificados'] ?? 0.0,
-                                    'kilos_vaciados' => $avance['kilos_vaciados'] ?? 0.0,
+                                    'especie' => trim((string) ($procesoRows->first()['especie'] ?? '')),
+                                    'porcentaje_avance' => $filaPlanned !== null ? ($filaPlanned['porcentaje_avance'] ?? null) : null,
+                                    'kilos_planificados' => $filaPlanned !== null ? ($filaPlanned['kilos_planificados'] ?? 0.0) : 0.0,
+                                    'kilos_vaciados' => $filaPlanned !== null ? ($filaPlanned['kilos_vaciados'] ?? 0.0) : 0.0,
+                                    'avance_fuente' => $filaPlanned !== null ? ($filaPlanned['avance_fuente'] ?? 'unitec') : 'unitec',
                                     'lotes' => $procesoRows->count(),
                                     'kilos' => round((float) $procesoRows->sum('peso_neto'), 3),
                                     'bins' => (int) $procesoRows->sum('cantidad_bins'),
