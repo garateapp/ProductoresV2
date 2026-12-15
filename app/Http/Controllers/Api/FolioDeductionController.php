@@ -70,6 +70,28 @@ class FolioDeductionController extends Controller
         //         ],
         //     ], 404);
         // }
+         // Verificar que no se haya escaneado antes (duplicado)
+
+
+         $produccion = DB::connection('sqlsrv')
+            ->table('PKG_G_Produccion')
+            ->where('numero_i', $processId)
+            ->select('id', 'numero_i')
+            ->first();
+        $existing = FolioDeduction::where('process_id', $produccion->id)
+            ->where('folio', $folio)
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Folio ya fue escaneado para este proceso',
+                'error' => [
+                    'code' => 'DUPLICATE_SCAN',
+                    'details' => "El folio {$folio} ya fue rebajado en el proceso {$processId} el {$existing->scanned_at->format('d/m/Y H:i')}",
+                ],
+            ], 409);
+        }
 
         $foliosLote=DB::connection('sqlsrv')
         ->table('V_PKG_Recepcion_FG')
@@ -80,11 +102,6 @@ class FolioDeductionController extends Controller
         ->where('destruccion_id',0)
         ->get();
 
-         $produccion = DB::connection('sqlsrv')
-            ->table('PKG_G_Produccion')
-            ->where('numero_i', $processId)
-            ->select('id', 'numero_i')
-            ->first();
 
         if( !$foliosLote->contains('folio', strtoupper($folio)) ) {
             Log::warning("Folio {$folio} is not valid for process {$processId}");
@@ -129,21 +146,6 @@ class FolioDeductionController extends Controller
             ], 404);
         }
 
-        // Verificar que no se haya escaneado antes (duplicado)
-        $existing = FolioDeduction::where('process_id', $produccion->id)
-            ->where('folio', $folio)
-            ->first();
-
-        if ($existing) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Folio ya fue escaneado para este proceso',
-                'error' => [
-                    'code' => 'DUPLICATE_SCAN',
-                    'details' => "El folio {$folio} ya fue rebajado en el proceso {$processId} el {$existing->scanned_at->format('d/m/Y H:i')}",
-                ],
-            ], 409);
-        }
 
         // Registrar la rebaja
         $deduction = FolioDeduction::create([
