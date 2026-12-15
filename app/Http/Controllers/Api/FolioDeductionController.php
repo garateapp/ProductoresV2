@@ -73,7 +73,7 @@ class FolioDeductionController extends Controller
         $foliosLote=DB::connection('sqlsrv')
         ->table('V_PKG_Recepcion_FG')
         ->select('folio')
-        ->where('numero_g_Recepcion',$lote_recepcion)
+        //->where('numero_g_Recepcion',$lote_recepcion)
         ->where('id_empresa','1')
         ->where('destruccion_tipo','')
         ->where('destruccion_id',0)
@@ -83,8 +83,7 @@ class FolioDeductionController extends Controller
             ->where('numero_i', $processId)
             ->select('id', 'numero_i')
             ->first();
-            Log::debug("Validating folio {$folio} against process {$processId}. Found folios for lote {$lote_recepcion}: " . $foliosLote->pluck('folio')->implode(', '));
-            Log::info("foliosLote count: " . $foliosLote->count(), ['folios' => $foliosLote->pluck('folio')->toArray()]);
+
         if( !$foliosLote->contains('folio', $folio)){
             Log::warning("Folio {$folio} is not valid for process {$processId}");
             return response()->json([
