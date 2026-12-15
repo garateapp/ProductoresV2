@@ -62,22 +62,32 @@ class MobilePlanningService
 
         $planificados = $planificados->map(function (array $fila) use ($stockNgs, $avances): array {
             $ng = trim((string) ($fila['n_g_recepcion'] ?? ''));
-            $fila['estado'] = in_array($ng, $stockNgs, true) ? 'Planificado' : 'Procesado';
+            $numproceso = $fila['numproceso'] ?? '';
+            $esNoCherries = strcasecmp(trim((string) ($fila['especie'] ?? '')), 'Cherries') !== 0;
 
-            $avance = $avances[ProcessProgressSqlsrvService::normalizeProcessNumber($fila['numproceso'] ?? '')] ?? null;
-            $fila['procesando'] = $avance !== null;
+            $avance = $avances[ProcessProgressSqlsrvService::normalizeProcessNumber($numproceso ?? '')] ?? null;
+            $fila['avance'] = $avance;
 
-            if (strcasecmp(trim((string) ($fila['especie'] ?? '')), 'Cherries') !== 0 && $avance !== null) {
-                $folioProgreso = $this->folioProgreso($fila['numproceso'] ?? '');
+            if ($esNoCherries) {
+                $folioProgreso = $this->folioProgreso($numproceso);
                 $fila['porcentaje_avance'] = $folioProgreso['porcentaje_avance'];
                 $fila['kilos_vaciados'] = $folioProgreso['kilos_vaciados'];
                 $fila['kilos_planificados'] = $folioProgreso['kilos_planificados'];
                 $fila['avance_fuente'] = 'folios';
+                $fila['procesado'] = $folioProgreso['estado'] === 'Procesado';
+                $fila['procesando'] = $folioProgreso['estado'] === 'En proceso';
+                $fila['estado'] = $folioProgreso['estado'] === 'Procesado' ? 'Procesado' : ($folioProgreso['estado'] === 'En proceso' ? 'En proceso' : 'Planificado');
             } else {
                 $fila['porcentaje_avance'] = $avance['porcentaje_avance'] ?? null;
+                $fila['kilos_vaciados'] = $avance['kilos_vaciados'] ?? 0;
+                $fila['kilos_planificados'] = $avance['kilos_planificados'] ?? 0;
                 $fila['avance_fuente'] = 'unitec';
+                $fila['procesado'] = $avance !== null && (float) ($avance['porcentaje_avance'] ?? 0) >= 100;
+                $fila['procesando'] = $avance !== null && !$fila['procesado'];
+                $fila['estado'] = in_array($ng, $stockNgs, true) ? 'Planificado' : 'Procesado';
             }
-            $fila['avance'] = $avance;
+
+            return $fila;
 
             return $fila;
         });
@@ -220,14 +230,22 @@ class MobilePlanningService
         }
 
         $descontados = FolioDeduction::where('process_id', $process->id)->count();
-        $planificados = PackingProcessLot::where('process_id', $process->id)->count();
+        $planificados = (int) PackingProcessLot::where('process_id', $process->id)->sum('cantidad_bins');
 
         $porcentaje = $planificados > 0 ? round(($descontados / $planificados) * 100, 1) : 0;
+        if ($descontados === 0) {
+            $estado = 'Planificado';
+        } elseif ($descontados >= $planificados && $planificados > 0) {
+            $estado = 'Procesado';
+        } else {
+            $estado = 'En proceso';
+        }
 
         return [
             'porcentaje_avance' => $porcentaje,
             'kilos_vaciados' => (float) $descontados,
             'kilos_planificados' => (float) $planificados,
+            'estado' => $estado,
         ];
     }
 
@@ -323,10 +341,14 @@ class MobilePlanningService
                             ->map(function (Collection $procesoRows, string $proceso) {
                                 $filaPlanned = $procesoRows->firstWhere('planned', true) ?? null;
                                 $avance = $filaPlanned !== null ? ($filaPlanned['avance'] ?? null) : null;
+                                $estadoFolios = $filaPlanned !== null ? ($filaPlanned['estado'] ?? null) : null;
+                                $procesando = $estadoFolios === 'En proceso' || ($estadoFolios === null && $avance !== null);
+                                $procesado = $estadoFolios === 'Procesado' || ($estadoFolios === null && $avance === null && $filaPlanned !== null && $filaPlanned['porcentaje_avance'] !== null && (float) $filaPlanned['porcentaje_avance'] >= 100);
 
                                 return [
                                     'proceso' => $proceso,
-                                    'procesando' => $avance !== null,
+                                    'procesando' => $procesando,
+                                    'procesado' => $procesado,
                                     'avance' => $avance,
                                     'especie' => trim((string) ($procesoRows->first()['especie'] ?? '')),
                                     'porcentaje_avance' => $filaPlanned !== null ? ($filaPlanned['porcentaje_avance'] ?? null) : null,

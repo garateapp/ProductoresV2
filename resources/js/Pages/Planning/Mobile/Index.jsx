@@ -398,17 +398,17 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                   {proceso.especie && proceso.especie !== '—' ? (
                                     <span className="text-[10px] text-gray-500 uppercase tracking-wider">{proceso.especie}</span>
                                   ) : null}
+                                  {proceso.procesado ? (
+                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                                      Procesado
+                                    </span>
+                                  ) : null}
                                   {proceso.procesando ? (
                                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                                       En proceso
                                     </span>
                                   ) : null}
-                                  {!proceso.procesando && proceso.planificados > 0 && proceso.disponibles === 0 ? (
-                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                                      Procesado
-                                    </span>
-                                  ) : null}
-                                  {!proceso.procesando && proceso.planificados > 0 ? (
+                                  {!proceso.procesando && !proceso.procesado && proceso.planificados > 0 ? (
                                     <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800">
                                       Planificado
                                     </span>
@@ -434,7 +434,9 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                       />
                                     </div>
                                     <div className="mt-1 text-[10px] text-emerald-700">
-                                      {formatNumber(proceso.kilos_vaciados)} / {formatNumber(proceso.kilos_planificados)} kg
+                                      {proceso.avance_fuente === 'folios'
+                                        ? `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} bins (1 folio = 1 bin)`
+                                        : `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} kg`}
                                     </div>
                                   </div>
                                   <div className="mb-2 mt-1 h-12 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-1 px-2 overflow-x-auto">
