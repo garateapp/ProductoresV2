@@ -428,28 +428,55 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                   {formatNumber(proceso.kilos)} kg · {formatNumber(proceso.bins)} bins
                                 </div>
                               </div>
-                              {proceso.procesando ? (
+                              {proceso.porcentaje_avance !== null && Number(proceso.porcentaje_avance) > 0 ? (
                                 <>
-                                  <div className="mb-1 rounded-lg bg-emerald-50 p-2">
-                                    <div className="mb-1 flex items-center justify-between text-[11px] text-emerald-800">
-                                      <span>Avance {proceso.avance_fuente === 'folios' ? '· folios' : ''}</span>
-                                      <span className="font-bold">{formatNumber(proceso.porcentaje_avance, 1)}%</span>
+                                  <div className="mb-2 rounded-lg border rounded-lg bg-emerald-50 p-3">
+                                    <div className="mb-2 flex items-center justify-between">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-semibold text-emerald-900 uppercase">
+                                          Avance del proceso
+                                        </span>
+                                        {proceso.avance_fuente === 'folios' ? (
+                                          <span className="rounded-full bg-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                            Folios
+                                          </span>
+                                        ) : null}
+                                        <span className="text-[10px] font-bold text-emerald-700">
+                                          {formatNumber(proceso.porcentaje_avance, 1)}%
+                                        </span>
+                                      </div>
+                                      <div className="w-10 h-10 rounded-full border-4 border-emerald-200 border-t-emerald-600 flex items-center justify-center relative overflow-hidden">
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                          <span className="text-[10px] font-bold text-emerald-900">
+                                            {Math.round(Number(proceso.porcentaje_avance || 0))}%
+                                          </span>
+                                        </div>
+                                        <div
+                                          className="absolute inset-0 border-4 border-transparent border-t-emerald-600 rounded-full"
+                                          style={{
+                                transform: `rotate(${Math.min(100, Math.max(0, Number(proceso.porcentaje_avance || 0)) / 100 * 360)}deg)`,
+                              }}
+                                        />
+                                      </div>
                                     </div>
-                                    <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100">
+                                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-emerald-100">
                                       <div
-                                        className="h-full rounded-full bg-emerald-600"
+                                        className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                                         style={{
                                           width: `${Math.min(100, Math.max(0, Number(proceso.porcentaje_avance || 0)))}%`,
                                         }}
                                       />
                                     </div>
-                                    <div className="mt-1 text-[10px] text-emerald-700">
-                                      {proceso.avance_fuente === 'folios'
-                                        ? `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} bins (1 folio = 1 bin)`
-                                        : `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} kg`}
+                                    <div className="mt-1 flex justify-between text-[10px] text-emerald-700">
+                                      <span>
+                                        {proceso.avance_fuente === 'folios'
+                                          ? `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} bins`
+                                          : `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} kg`}
+                                      </span>
+                                      <span className="text-emerald-500">1 folio = 1 bin</span>
                                     </div>
                                   </div>
-                                  <div className="mb-2 mt-1 h-12 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-1 px-2 overflow-x-auto">
+                                  <div className="mb-2 mt-1 h-10 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-0.5 px-1 overflow-x-auto">
                                     {Array.from({ length: 10 }).map((_, i) => {
                                       const llenado = (i + 1) / 10
                                       const avance = Number(proceso.porcentaje_avance || 0) / 100
