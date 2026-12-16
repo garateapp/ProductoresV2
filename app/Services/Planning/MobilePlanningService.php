@@ -7,6 +7,7 @@ use App\Models\PackingLine;
 use App\Models\PackingProcess;
 use App\Models\PackingProcessLot;
 use App\Models\Shift;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 
 class MobilePlanningService
@@ -221,15 +222,27 @@ class MobilePlanningService
     {
         $numproceso = trim($numproceso);
         if ($numproceso === '') {
-            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0];
+            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'estado' => 'Planificado'];
         }
 
         $process = PackingProcess::where('numproceso', $numproceso)->first();
         if (! $process) {
-            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0];
+            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'estado' => 'Planificado'];
         }
 
-        $descontados = FolioDeduction::where('process_id', $process->id)->count();
+        // FolioDeduction.process_id guarda el id de SQL Server (PKG_G_Produccion.id), no el id local de Laravel.
+        $produccion = DB::connection('sqlsrv')
+            ->table('PKG_G_Produccion')
+            ->where('numero_i', $numproceso)
+            ->select('id')
+            ->first();
+
+        $sqlsrvProductionId = $produccion?->id;
+
+        $descontados = $sqlsrvProductionId !== null
+            ? FolioDeduction::where('process_id', $sqlsrvProductionId)->count()
+            : 0;
+
         $planificados = (int) PackingProcessLot::where('process_id', $process->id)->sum('cantidad_bins');
 
         $porcentaje = $planificados > 0 ? round(($descontados / $planificados) * 100, 1) : 0;
