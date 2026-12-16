@@ -393,14 +393,50 @@ class LogisticUnitController extends Controller
             ->with(['unitItems', 'palletItems'])
             ->findOrFail($data['technical_sheet_id']);
 
-        $allowedMaterialIds = collect($sheet->unitItems)
+        $sheetItems = collect($sheet->unitItems)
             ->concat($sheet->palletItems)
-            ->flatMap(fn ($item) => [$item->material_id, $item->replacement_material_id])
+            ->values();
+
+        // Determinar materiales permitidos: siempre el primario; el reemplazo solo
+        // cuando el primario no tenga stock disponible.
+        $allMaterialIds = $sheetItems
+            ->pluck('material_id')
+            ->merge($sheetItems->pluck('replacement_material_id'))
             ->filter()
             ->unique()
             ->values();
 
-        if ($allowedMaterialIds->isEmpty()) {
+        $materialStocks = InventoryStockPosition::query()
+            ->join('inventory_logistic_units as units', 'units.id', '=', 'inventory_stock_positions.logistic_unit_id')
+            ->whereIn('units.material_id', $allMaterialIds)
+            ->where('inventory_stock_positions.quantity', '>', 0)
+            ->where(fn ($query) => $query->whereNull('inventory_stock_positions.status')->orWhere('inventory_stock_positions.status', 'available'))
+            ->groupBy('units.material_id')
+            ->select('units.material_id')
+            ->selectRaw('SUM(inventory_stock_positions.quantity) as total_quantity')
+            ->get()
+            ->keyBy('material_id')
+            ->map(fn ($r) => (float) ($r->total_quantity ?? 0));
+
+        $allowedMaterialIds = [];
+        foreach ($sheetItems as $item) {
+            $primaryId = $item->material_id;
+            $replacementId = $item->replacement_material_id;
+
+            $primaryStock = (float) ($materialStocks->get($primaryId) ?? 0);
+
+            if ($primaryStock > 0) {
+                $allowedMaterialIds[] = (int) $primaryId;
+            } elseif ($replacementId) {
+                $allowedMaterialIds[] = (int) $replacementId;
+            } else {
+                $allowedMaterialIds[] = (int) $primaryId;
+            }
+        }
+
+        $allowedMaterialIds = array_unique(array_filter($allowedMaterialIds));
+
+        if (empty($allowedMaterialIds)) {
             return response()->json(['lpns' => []]);
         }
 
