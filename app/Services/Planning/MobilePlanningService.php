@@ -74,6 +74,7 @@ class MobilePlanningService
                 $fila['porcentaje_avance'] = $folioProgreso['porcentaje_avance'];
                 $fila['kilos_vaciados'] = $folioProgreso['kilos_vaciados'];
                 $fila['kilos_planificados'] = $folioProgreso['kilos_planificados'];
+                $fila['kilos_procesados'] = $folioProgreso['kilos_procesados'];
                 $fila['avance_fuente'] = 'folios';
                 $fila['procesado'] = $folioProgreso['estado'] === 'Procesado';
                 $fila['procesando'] = $folioProgreso['estado'] === 'En proceso';
@@ -239,6 +240,14 @@ class MobilePlanningService
 
         $sqlsrvProductionId = $produccion?->id;
 
+        $kilosProcesados = $sqlsrvProductionId !== null
+            ? (float) DB::connection('sqlsrv')
+                ->table('PKG_Stock_Det')
+                ->where('destruccion_tipo', 'PRN')
+                ->where('destruccion_id', $sqlsrvProductionId)
+                ->sum('peso_neto')
+            : 0.0;
+
         $descontados = $sqlsrvProductionId !== null
             ? FolioDeduction::where('process_id', $sqlsrvProductionId)->count()
             : 0;
@@ -258,6 +267,7 @@ class MobilePlanningService
             'porcentaje_avance' => $porcentaje,
             'kilos_vaciados' => (float) $descontados,
             'kilos_planificados' => (float) $planificados,
+            'kilos_procesados' => $kilosProcesados,
             'estado' => $estado,
         ];
     }
@@ -367,6 +377,7 @@ class MobilePlanningService
                                     'porcentaje_avance' => $filaPlanned !== null ? ($filaPlanned['porcentaje_avance'] ?? null) : null,
                                     'kilos_planificados' => $filaPlanned !== null ? ($filaPlanned['kilos_planificados'] ?? 0.0) : 0.0,
                                     'kilos_vaciados' => $filaPlanned !== null ? ($filaPlanned['kilos_vaciados'] ?? 0.0) : 0.0,
+                                    'kilos_procesados' => $filaPlanned !== null ? ($filaPlanned['kilos_procesados'] ?? 0.0) : 0.0,
                                     'avance_fuente' => $filaPlanned !== null ? ($filaPlanned['avance_fuente'] ?? 'unitec') : 'unitec',
                                     'lotes' => $procesoRows->count(),
                                     'kilos' => round((float) $procesoRows->sum('peso_neto'), 3),

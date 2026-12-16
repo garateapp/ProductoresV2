@@ -475,6 +475,12 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                       </span>
                                       <span className="text-emerald-500">1 folio = 1 bin</span>
                                     </div>
+                                    {proceso.avance_fuente === 'folios' && proceso.kilos_procesados > 0 ? (
+                                      <div className="mt-1 flex items-center gap-1 text-[10px] text-emerald-700">
+                                        <span className="font-semibold">Kilos procesados:</span>
+                                        <span className="font-bold">{formatNumber(proceso.kilos_procesados)} kg</span>
+                                      </div>
+                                    ) : null}
                                     {proceso.avance_fuente === 'folios' && proceso.kilos_planificados > proceso.kilos_vaciados ? (
                                       <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-700">
                                         <span className="font-semibold">Faltan por pasar:</span>
