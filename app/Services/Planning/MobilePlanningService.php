@@ -402,110 +402,120 @@ class MobilePlanningService
     }
 
     private function groupRows(Collection $filas, array $publishedByLine = []): array
-    {
-        return $filas
-            ->groupBy('turno')
-            ->map(function (Collection $turnoRows, string $turno) {
-                $lineas = $turnoRows
-                    ->groupBy('linea')
-                    ->map(function (Collection $lineaRows, string $linea) use ($publishedByLine) {
-                        $packingLineId = (int) ($lineaRows->first()['packing_line_id'] ?? 0);
-                        $published = $publishedByLine[$packingLineId] ?? null;
+{
+    return $filas
+        ->groupBy('turno')
+        ->map(function (Collection $turnoRows, string|int $turno) use ($publishedByLine): array {
+            $lineas = $turnoRows
+                ->groupBy('linea')
+                ->map(function (Collection $lineaRows, string|int $linea) use ($publishedByLine): array {
+                    $packingLineId = (int) ($lineaRows->first()['packing_line_id'] ?? 0);
+                    $published = $publishedByLine[$packingLineId] ?? null;
 
-                        $procesos = $lineaRows
-                            ->groupBy(function (array $fila) {
-                                return $fila['planned'] ? $fila['numproceso'] : 'Sin proceso';
-                            })
-                            ->map(function (Collection $procesoRows, string $proceso) use ($published) {
-                                $filaPlanned = $procesoRows->firstWhere('planned', true) ?? null;
-                                $avance = $filaPlanned !== null ? ($filaPlanned['avance'] ?? null) : null;
-                                $estadoFolios = $filaPlanned !== null ? ($filaPlanned['estado'] ?? null) : null;
-                                $procesando = $estadoFolios === 'En proceso' || ($estadoFolios === null && $avance !== null);
-                                $procesado = $estadoFolios === 'Procesado' || ($estadoFolios === null && $avance === null && $filaPlanned !== null && $filaPlanned['porcentaje_avance'] !== null && (float) $filaPlanned['porcentaje_avance'] >= 100);
+                    $procesos = $lineaRows
+                        ->groupBy(fn (array $fila): string => ($fila['planned'] ?? false)
+                            ? (string) ($fila['numproceso'] ?? 'Sin número')
+                            : 'Sin proceso')
+                        ->map(function (Collection $procesoRows, string $proceso) use ($published): array {
+                            $filaPlanned = $procesoRows->firstWhere('planned', true);
+                            $avance = $filaPlanned['avance'] ?? null;
+                            $estadoFolios = $filaPlanned['estado'] ?? null;
+                            $porcentaje = $filaPlanned['porcentaje_avance'] ?? null;
 
-                                $destino = $filaPlanned !== null ? ($filaPlanned['destino'] ?? '') : '';
-                                $embalaje = $filaPlanned !== null ? ($filaPlanned['embalaje'] ?? null) : null;
-                                $instructivoVersionCambiado = $filaPlanned !== null ? ($filaPlanned['instructivo_version_cambiado'] ?? false) : false;
+                            $procesando = $estadoFolios === 'En proceso'
+                                || ($estadoFolios === null && $avance !== null);
 
-                                if ($published !== null) {
-                                    $destinos = $published['destinos'];
-                                    $embalajes = $published['embalajes'];
-                                    if ($destinos !== []) {
-                                        $destino = implode(' · ', $destinos);
-                                    }
-                                    if ($embalajes !== []) {
-                                        $embalaje = implode(' · ', $embalajes);
-                                    }
-                                    if ($published['version'] > 0) {
-                                        $instructivoVersionCambiado = true;
-                                    }
+                            $procesado = $estadoFolios === 'Procesado'
+                                || ($estadoFolios === null && $avance === null && $porcentaje !== null && (float) $porcentaje >= 100);
+
+                            $destino = $filaPlanned['destino'] ?? '';
+                            $embalaje = $filaPlanned['embalaje'] ?? null;
+                            $instructivoVersionCambiado = (bool) ($filaPlanned['instructivo_version_cambiado'] ?? false);
+
+                            // Aplicar publicación solo a procesos planificados reales
+                            $aplicaPublished = $published !== null && $proceso !== 'Sin proceso';
+                            $destinos = $aplicaPublished ? ($published['destinos'] ?? []) : [];
+                            $embalajes = $aplicaPublished ? ($published['embalajes'] ?? []) : [];
+                            $version = $aplicaPublished ? (int) ($published['version'] ?? 0) : 0;
+
+                            if ($aplicaPublished) {
+                                if ($destinos !== []) {
+                                    $destino = implode(' · ', $destinos);
                                 }
+                                if ($embalajes !== []) {
+                                    $embalaje = implode(' · ', $embalajes);
+                                }
+                                if ($version > 0) {
+                                    $instructivoVersionCambiado = true;
+                                }
+                            }
 
-                                return [
-                                    'proceso' => $proceso,
-                                    'procesando' => $procesando,
-                                    'procesado' => $procesado,
-                                    'avance' => $avance,
-                                    'especie' => trim((string) ($procesoRows->first()['especie'] ?? '')),
-                                    'destino' => $destino,
-                                    'embalaje' => $embalaje,
-                                    'destinos' => $published !== null ? ($published['destinos'] ?? []) : [],
-                                    'embalajes' => $published !== null ? ($published['embalajes'] ?? []) : [],
-                                    'instructivo_version' => $published !== null ? ($published['version'] ?? 0) : 0,
-                                    'instructivo_version_cambiado' => $instructivoVersionCambiado,
-                                    'porcentaje_avance' => $filaPlanned !== null ? ($filaPlanned['porcentaje_avance'] ?? null) : null,
-                                    'kilos_planificados' => $filaPlanned !== null ? ($filaPlanned['kilos_planificados'] ?? 0.0) : 0.0,
-                                    'kilos_vaciados' => $filaPlanned !== null ? ($filaPlanned['kilos_vaciados'] ?? 0.0) : 0.0,
-                                    'kilos_procesados' => $filaPlanned !== null ? ($filaPlanned['kilos_procesados'] ?? 0.0) : 0.0,
-                                    'avance_fuente' => $filaPlanned !== null ? ($filaPlanned['avance_fuente'] ?? 'unitec') : 'unitec',
-                                    'lotes' => $procesoRows->count(),
-                                    'kilos' => round((float) $procesoRows->sum('peso_neto'), 3),
-                                    'bins' => (int) $procesoRows->sum('cantidad_bins'),
-                                    'planificados' => $procesoRows->where('planned', true)->count(),
-                                    'disponibles' => $procesoRows->where('planned', false)->count(),
-                                    'filas' => $procesoRows
-                                        ->sort(fn (array $a, array $b) => $this->compareFilas($a, $b))
-                                        ->values()
-                                        ->all(),
-                                ];
-                            })
-                            ->sort(fn (array $a, array $b) => $this->comparePriority($a, $b)
-                                ?: $this->compareGroupLabels($a['proceso'], $b['proceso'], 'Sin proceso'))
-                            ->values()
-                            ->all();
+                            return [
+                                'proceso' => $proceso,
+                                'procesando' => $procesando,
+                                'procesado' => $procesado,
+                                'avance' => $avance,
+                                'especie' => trim((string) ($procesoRows->first()['especie'] ?? '')),
+                                'destino' => $destino,
+                                'embalaje' => $embalaje,
+                                'destinos' => $destinos,
+                                'embalajes' => $embalajes,
+                                'instructivo_version' => $version,
+                                'instructivo_version_cambiado' => $instructivoVersionCambiado,
+                                'porcentaje_avance' => $porcentaje,
+                                'kilos_planificados' => $filaPlanned['kilos_planificados'] ?? 0.0,
+                                'kilos_vaciados' => $filaPlanned['kilos_vaciados'] ?? 0.0,
+                                'kilos_procesados' => $filaPlanned['kilos_procesados'] ?? 0.0,
+                                'avance_fuente' => $filaPlanned['avance_fuente'] ?? 'unitec',
+                                ...$this->summarizeRows($procesoRows),
+                                'filas' => $procesoRows
+                                    ->sort(fn (array $a, array $b): int => $this->compareFilas($a, $b))
+                                    ->values()
+                                    ->all(),
+                            ];
+                        })
+                        ->sort(fn (array $a, array $b): int => $this->comparePriority($a, $b)
+                            ?: $this->compareGroupLabels($a['proceso'], $b['proceso'], 'Sin proceso'))
+                        ->values()
+                        ->all();
 
-                        return [
-                            'linea' => $linea,
-                            'procesando' => collect($procesos)->contains('procesando', true),
-                            'lotes' => $lineaRows->count(),
-                            'kilos' => round((float) $lineaRows->sum('peso_neto'), 3),
-                            'bins' => (int) $lineaRows->sum('cantidad_bins'),
-                            'planificados' => $lineaRows->where('planned', true)->count(),
-                            'disponibles' => $lineaRows->where('planned', false)->count(),
-                            'procesos' => $procesos,
-                        ];
-                    })
-                    ->sort(fn (array $a, array $b) => $this->comparePriority($a, $b)
-                        ?: $this->compareGroupLabels($a['linea'], $b['linea'], 'Sin línea'))
-                    ->values()
-                    ->all();
+                    return [
+                        'linea' => (string) $linea,
+                        'procesando' => collect($procesos)->contains('procesando', true),
+                        ...$this->summarizeRows($lineaRows),
+                        'procesos' => $procesos,
+                    ];
+                })
+                ->sort(fn (array $a, array $b): int => $this->comparePriority($a, $b)
+                    ?: $this->compareGroupLabels($a['linea'], $b['linea'], 'Sin línea'))
+                ->values()
+                ->all();
 
-                return [
-                    'turno' => $turno,
-                    'procesando' => collect($lineas)->contains('procesando', true),
-                    'lotes' => $turnoRows->count(),
-                    'kilos' => round((float) $turnoRows->sum('peso_neto'), 3),
-                    'bins' => (int) $turnoRows->sum('cantidad_bins'),
-                    'planificados' => $turnoRows->where('planned', true)->count(),
-                    'disponibles' => $turnoRows->where('planned', false)->count(),
-                    'lineas' => $lineas,
-                ];
-            })
-            ->sort(fn (array $a, array $b) => $this->comparePriority($a, $b)
-                ?: $this->compareGroupLabels($a['turno'], $b['turno'], 'Sin turno'))
-            ->values()
-            ->all();
-    }
+            return [
+                'turno' => (string) $turno,
+                'procesando' => collect($lineas)->contains('procesando', true),
+                ...$this->summarizeRows($turnoRows),
+                'lineas' => $lineas,
+            ];
+        })
+        ->sort(fn (array $a, array $b): int => $this->comparePriority($a, $b)
+            ?: $this->compareGroupLabels($a['turno'], $b['turno'], 'Sin turno'))
+        ->values()
+        ->all();
+}
+
+private function summarizeRows(Collection $rows): array
+{
+    $planificados = $rows->where('planned', true)->count();
+
+    return [
+        'lotes' => $rows->count(),
+        'kilos' => round((float) $rows->sum('peso_neto'), 3),
+        'bins' => (int) $rows->sum('cantidad_bins'),
+        'planificados' => $planificados,
+        'disponibles' => $rows->count() - $planificados,
+    ];
+}
 
     private function comparePriority(array $a, array $b): int
     {
