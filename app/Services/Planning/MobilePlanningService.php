@@ -6,6 +6,7 @@ use App\Models\FolioDeduction;
 use App\Models\PackingLine;
 use App\Models\PackingProcess;
 use App\Models\PackingProcessLot;
+use App\Models\PlanningInstructionVersion;
 use App\Models\Shift;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
@@ -24,6 +25,7 @@ class MobilePlanningService
         $variedades = $this->values($filters['variedad'] ?? null);
         $lineas = $this->values($filters['linea'] ?? null);
         $turnos = $this->values($filters['turno'] ?? null);
+        $turnoIds = array_map(fn ($v) => (int) $v, array_filter($turnos, fn ($v) => is_numeric($v)));
         $exportadoras = $this->values($filters['exportadora'] ?? null);
         $estado = $this->estado($filters['estado'] ?? null);
 
@@ -105,10 +107,12 @@ class MobilePlanningService
         $disponibles = $this->applyEstado($disponibles, $estado, false);
         $filas = $planificados->concat($disponibles)->values();
 
+        $publishedByLine = $this->publishedPackagingByLine($fecha, $turnoIds);
+
         return [
             'detalle' => $filas->all(),
             'en_curso' => $enCurso,
-            'grupos' => $this->groupRows($filas),
+            'grupos' => $this->groupRows($filas, $publishedByLine),
             'resumen' => $this->resumen($planificados, $disponibles),
             'options' => [
                 'lineas' => $this->lineOptions(),
@@ -196,11 +200,13 @@ class MobilePlanningService
                             'n_productor' => trim((string) ($lot->n_productor ?? $lot->csg_productor ?? '')) ?: '—',
                             'linea' => $linea,
                             'turno' => $turno,
+                            'packing_line_id' => (int) ($lot->packing_line_id ?? 0),
+                            'shift_id' => (int) ($process->shift_id ?? 0),
                             'planned' => true,
                             'estado' => 'Planificado',
                             'especie' => trim((string) ($process->especie ?? '')),
                             'destino' => trim((string) ($lot->destino ?? '')),
-                            'embalaje' => null,
+                            'embalaje' => trim((string) ($lot->c_embalaje ?? '')),
                             'instructivo_version_cambiado' => false,
                             'detalle' => [
                                 'productor' => trim((string) ($lot->n_productor ?? $lot->csg_productor ?? '')) ?: '—',
@@ -226,12 +232,12 @@ class MobilePlanningService
     {
         $numproceso = trim($numproceso);
         if ($numproceso === '') {
-            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'estado' => 'Planificado'];
+            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'kilos_procesados' => 0.0, 'estado' => 'Planificado'];
         }
 
         $process = PackingProcess::where('numproceso', $numproceso)->first();
         if (! $process) {
-            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'estado' => 'Planificado'];
+            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'kilos_procesados' => 0.0, 'estado' => 'Planificado'];
         }
 
         // FolioDeduction.process_id guarda el id de SQL Server (PKG_G_Produccion.id), no el id local de Laravel.
@@ -273,6 +279,49 @@ class MobilePlanningService
             'kilos_procesados' => $kilosProcesados,
             'estado' => $estado,
         ];
+    }
+
+    private function publishedPackagingByLine(string $fecha, array $turnoIds): array
+    {
+        $out = [];
+        if (empty($turnoIds)) {
+            return $out;
+        }
+
+        $rows = PlanningInstructionVersion::query()
+            ->whereDate('fecha', $fecha)
+            ->where('publicada', true)
+            ->whereIn('shift_id', $turnoIds)
+            ->get()
+            ->groupBy('packing_line_id');
+
+        foreach ($rows as $lineId => $versions) {
+            $latest = $versions->sortByDesc('version')->first();
+            if (! $latest) {
+                continue;
+            }
+
+            $sheets = is_array($latest->sheets) ? $latest->sheets : [];
+            $packSummaries = [];
+            foreach ($sheets as $sheet) {
+                if (isset($sheet['packagingSummary']) && is_array($sheet['packagingSummary'])) {
+                    $packSummaries = array_merge($packSummaries, $sheet['packagingSummary']);
+                }
+            }
+
+            $destinos = array_unique(array_filter(array_map(fn ($p) => trim((string) ($p['destino'] ?? '')), $packSummaries)));
+            $embalajes = array_unique(array_filter(array_map(fn ($p) => trim((string) ($p['c_item'] ?? '')), $packSummaries)));
+
+            $out[(int) $lineId] = [
+                'destinos' => array_values($destinos),
+                'embalajes' => array_values($embalajes),
+                'version' => (int) ($latest->version ?? 0),
+                'publicada_en' => $latest->publicada_en?->toDateTimeString(),
+                'publicada_por_name' => $latest->publicador?->name ?? null,
+            ];
+        }
+
+        return $out;
     }
 
     private function availableRows(
@@ -352,24 +401,45 @@ class MobilePlanningService
             ->values();
     }
 
-    private function groupRows(Collection $filas): array
+    private function groupRows(Collection $filas, array $publishedByLine = []): array
     {
         return $filas
             ->groupBy('turno')
             ->map(function (Collection $turnoRows, string $turno) {
                 $lineas = $turnoRows
                     ->groupBy('linea')
-                    ->map(function (Collection $lineaRows, string $linea) {
+                    ->map(function (Collection $lineaRows, string $linea) use ($publishedByLine) {
+                        $packingLineId = (int) ($lineaRows->first()['packing_line_id'] ?? 0);
+                        $published = $publishedByLine[$packingLineId] ?? null;
+
                         $procesos = $lineaRows
                             ->groupBy(function (array $fila) {
                                 return $fila['planned'] ? $fila['numproceso'] : 'Sin proceso';
                             })
-                            ->map(function (Collection $procesoRows, string $proceso) {
+                            ->map(function (Collection $procesoRows, string $proceso) use ($published) {
                                 $filaPlanned = $procesoRows->firstWhere('planned', true) ?? null;
                                 $avance = $filaPlanned !== null ? ($filaPlanned['avance'] ?? null) : null;
                                 $estadoFolios = $filaPlanned !== null ? ($filaPlanned['estado'] ?? null) : null;
                                 $procesando = $estadoFolios === 'En proceso' || ($estadoFolios === null && $avance !== null);
                                 $procesado = $estadoFolios === 'Procesado' || ($estadoFolios === null && $avance === null && $filaPlanned !== null && $filaPlanned['porcentaje_avance'] !== null && (float) $filaPlanned['porcentaje_avance'] >= 100);
+
+                                $destino = $filaPlanned !== null ? ($filaPlanned['destino'] ?? '') : '';
+                                $embalaje = $filaPlanned !== null ? ($filaPlanned['embalaje'] ?? null) : null;
+                                $instructivoVersionCambiado = $filaPlanned !== null ? ($filaPlanned['instructivo_version_cambiado'] ?? false) : false;
+
+                                if ($published !== null) {
+                                    $destinos = $published['destinos'];
+                                    $embalajes = $published['embalajes'];
+                                    if ($destinos !== []) {
+                                        $destino = implode(' · ', $destinos);
+                                    }
+                                    if ($embalajes !== []) {
+                                        $embalaje = implode(' · ', $embalajes);
+                                    }
+                                    if ($published['version'] > 0) {
+                                        $instructivoVersionCambiado = true;
+                                    }
+                                }
 
                                 return [
                                     'proceso' => $proceso,
@@ -377,9 +447,12 @@ class MobilePlanningService
                                     'procesado' => $procesado,
                                     'avance' => $avance,
                                     'especie' => trim((string) ($procesoRows->first()['especie'] ?? '')),
-                                    'destino' => $filaPlanned !== null ? ($filaPlanned['destino'] ?? '') : '',
-                                    'embalaje' => $filaPlanned !== null ? ($filaPlanned['embalaje'] ?? null) : null,
-                                    'instructivo_version_cambiado' => $filaPlanned !== null ? ($filaPlanned['instructivo_version_cambiado'] ?? false) : false,
+                                    'destino' => $destino,
+                                    'embalaje' => $embalaje,
+                                    'destinos' => $published !== null ? ($published['destinos'] ?? []) : [],
+                                    'embalajes' => $published !== null ? ($published['embalajes'] ?? []) : [],
+                                    'instructivo_version' => $published !== null ? ($published['version'] ?? 0) : 0,
+                                    'instructivo_version_cambiado' => $instructivoVersionCambiado,
                                     'porcentaje_avance' => $filaPlanned !== null ? ($filaPlanned['porcentaje_avance'] ?? null) : null,
                                     'kilos_planificados' => $filaPlanned !== null ? ($filaPlanned['kilos_planificados'] ?? 0.0) : 0.0,
                                     'kilos_vaciados' => $filaPlanned !== null ? ($filaPlanned['kilos_vaciados'] ?? 0.0) : 0.0,

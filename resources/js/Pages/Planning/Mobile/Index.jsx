@@ -504,7 +504,7 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                         return (
                                           <div
                                             key={i}
-                                            className={`aspect-square rounded border flex items-center justify-center ${
+                                            className={`w-5 h-5 rounded border flex items-center justify-center ${
                                               estaPasado
                                                 ? 'bg-emerald-500 border-emerald-500'
                                                 : 'bg-gray-200 border-gray-300'
@@ -523,18 +523,22 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                     <span>Embalaje / Destino</span>
                                     {proceso.instructivo_version_cambiado ? (
                                       <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
-                                        Nueva versión
+                                        Nueva versión v{proceso.instructivo_version || ''}
                                       </span>
                                     ) : null}
                                   </div>
                                   <div className="grid grid-cols-2 gap-2 text-xs">
                                     <div className="rounded bg-white border border-gray-300 px-2 py-1">
                                       <div className="text-gray-500">Embalaje</div>
-                                      <div className="font-semibold text-gray-900">{proceso.embalaje || '—'}</div>
+                                      <div className="font-semibold text-gray-900">
+                                        {proceso.embalajes?.length ? proceso.embalajes.join(' · ') : (proceso.embalaje || '—')}
+                                      </div>
                                     </div>
                                     <div className="rounded bg-white border border-gray-300 px-2 py-1">
                                       <div className="text-gray-500">Destino</div>
-                                      <div className="font-semibold text-gray-900">{proceso.destino || '—'}</div>
+                                      <div className="font-semibold text-gray-900">
+                                        {proceso.destinos?.length ? proceso.destinos.join(' · ') : (proceso.destino || '—')}
+                                      </div>
                                     </div>
                                   </div>
                                 </div>
