@@ -306,7 +306,7 @@ export default function ReturnIndex({ returns, filters = {}, locations = [], mat
 
       {/* Detail Dialog */}
       <Dialog open={Boolean(selectedReturn)} onOpenChange={(open) => !open && setSelectedReturn(null)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Detalle de Devolución {selectedReturn?.codigo}</DialogTitle>
             <DialogDescription>

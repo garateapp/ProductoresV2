@@ -431,7 +431,6 @@ class LogisticUnitController extends Controller
             ->selectRaw('MIN(locations.nombre) as location_nombre')
             ->orderBy('materials.nombre')
             ->orderBy('units.license_plate_number')
-            ->limit(200)
             ->get()
             ->map(fn ($row) => [
                 'id' => $row->id,
