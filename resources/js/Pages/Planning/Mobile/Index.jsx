@@ -475,24 +475,39 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                       </span>
                                       <span className="text-emerald-500">1 folio = 1 bin</span>
                                     </div>
+                                    {proceso.avance_fuente === 'folios' && proceso.kilos_planificados > proceso.kilos_vaciados ? (
+                                      <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-700">
+                                        <span className="font-semibold">Faltan por pasar:</span>
+                                        <span className="font-bold">
+                                          {formatNumber(proceso.kilos_planificados - proceso.kilos_vaciados)} bins
+                                        </span>
+                                      </div>
+                                    ) : null}
                                   </div>
-                                  <div className="mb-2 mt-1 h-10 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-0.5 px-1 overflow-x-auto">
-                                    {Array.from({ length: 10 }).map((_, i) => {
-                                      const llenado = (i + 1) / 10
-                                      const avance = Number(proceso.porcentaje_avance || 0) / 100
-                                      return (
-                                        <div
-                                          key={i}
-                                          className={`h-full w-1/10 rounded-sm border border-gray-300 ${
-                                            avance >= llenado
-                                              ? 'bg-emerald-500'
-                                              : avance >= llenado - 0.1
-                                                ? 'bg-emerald-200'
-                                                : 'bg-gray-200'
-                                          }`}
-                                        />
-                                      )
-                                    })}
+                                  <div className="mb-2 mt-3">
+                                    <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                                      <span>Bins pasados</span>
+                                      <span>Bins totales</span>
+                                    </div>
+                                    <div className="h-8 bg-gray-50 rounded-lg border border-gray-200 flex items-center gap-0.5 px-1 overflow-x-auto">
+                                      {Array.from({ length: 10 }).map((_, i) => {
+                                        const llenado = (i + 1) / 10
+                                        const avance = Number(proceso.porcentaje_avance || 0) / 100
+                                        return (
+                                          <div
+                                            key={i}
+                                            className={`h-full w-1/10 rounded-sm border border-gray-300 ${
+                                              avance >= llenado
+                                                ? 'bg-emerald-500'
+                                                : avance >= llenado - 0.1
+                                                  ? 'bg-emerald-200'
+                                                  : 'bg-gray-200'
+                                            }`}
+                                            title={`Bin ${i + 1}${avance >= llenado ? ' · pasado' : ''}`}
+                                          />
+                                        )
+                                      })}
+                                    </div>
                                   </div>
                                 </>
                               ) : null}

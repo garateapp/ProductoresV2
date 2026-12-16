@@ -31,7 +31,7 @@ class FolioDeductionController extends Controller
         $localProcess = null;
         if (is_numeric($processId)) {
             $localProcess = PackingProcess::query()
-                ->with(['lots:id,process_id,source_type,source_key'])
+                ->with(['lots:id,process_id,source_type,source_key,packing_line_id'])
                 ->find((int) $processId);
         }
 
@@ -160,15 +160,13 @@ class FolioDeductionController extends Controller
 
         // Vincular proceso SQL al monitor de línea al descontar el primer folio
         if ($totalDeductions === 1 && $localProcess) {
-            $packingLineId = null;
-            if (is_array($localProcess->included_packing_line_ids) && ! empty($localProcess->included_packing_line_ids)) {
-                $packingLineId = (int) $localProcess->included_packing_line_ids[0];
-            }
+            $firstLot = $localProcess->lots->first();
+            $packingLineId = $firstLot?->packing_line_id ?? null;
 
             if ($packingLineId !== null) {
                 PackingLineMonitor::query()->updateOrCreate(
                     [
-                        'packing_line_id' => $packingLineId,
+                        'packing_line_id' => (int) $packingLineId,
                         'fecha' => $localProcess->fecha ?? now()->toDateString(),
                         'shift_id' => $localProcess->shift_id,
                     ],
