@@ -4,7 +4,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { Badge } from '@/Components/ui/badge'
-import { Printer, FileDown, Pencil, Bookmark } from 'lucide-react'
+import { Printer, FileDown, Pencil, Bookmark, Save } from 'lucide-react'
 
 function fmtDate(dateString) {
   if (!dateString) return '-'
@@ -328,6 +328,11 @@ export default function Show({ process, shift, lineSheets, metaByLineId, compari
                 <div className="text-xs text-gray-600 mt-1">
                   {s?.speciesLabel ? `Especie: ${s.speciesLabel}` : null}
                   {version ? ` · Versión ${version}` : ''}
+                  {meta?.publicada ? (
+                    <span className="text-emerald-600 font-semibold ml-1">Publicado</span>
+                  ) : (
+                    <span className="text-amber-600 font-semibold ml-1">Borrador</span>
+                  )}
                 </div>
                 {meta?.reason ? (
                   <div className="text-xs text-gray-600 mt-1">
@@ -363,6 +368,30 @@ export default function Show({ process, shift, lineSheets, metaByLineId, compari
                       Editar
                     </Button>
                   </a>
+                  {!meta?.publicada ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        if (!window.confirm('¿Publicar este instructivo como versión vigente?')) return
+                        router.post(route('planning.processes.instruction.publish', process.id), {
+                          line_id: lineId,
+                          reason: 'Publicación desde visualizador',
+                        }, {
+                          preserveScroll: true,
+                          onSuccess: () => {
+                            toast.success('Instructivo publicado como versión vigente.')
+                            window.location.reload()
+                          },
+                          onError: () => {
+                            toast.error('No se pudo publicar el instructivo.')
+                          },
+                        })
+                      }}
+                    >
+                      <Save className="h-4 w-4 mr-2" />
+                      Publicar
+                    </Button>
+                  ) : null}
                   <a href={pdfUrl}>
                     <Button variant="secondary">
                       <FileDown className="h-4 w-4 mr-2" />
@@ -391,6 +420,14 @@ export default function Show({ process, shift, lineSheets, metaByLineId, compari
                     <div className="meta-label">Versión</div>
                     <div className="meta-value">{version || '-'}</div>
                   </div>
+                  {meta?.publicada && meta?.publicada_en ? (
+                    <div className="meta-box" style={{ gridColumn: 'span 3' }}>
+                      <div className="meta-label">Publicado</div>
+                      <div className="meta-value text-emerald-700">
+                        v{meta.version} · {fmtDate(meta.publicada_en)} · {meta.publicada_por_name || '—'}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="meta-box">
                     <div className="meta-label">Turno</div>
                     <div className="meta-value">{shift ? `${shift.nombre ? ` · ${shift.nombre}` : ''}` : '-'}</div>

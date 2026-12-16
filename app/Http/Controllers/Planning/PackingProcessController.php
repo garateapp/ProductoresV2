@@ -3260,6 +3260,53 @@ class PackingProcessController extends Controller
         return back()->with('success', 'Versión '.$version.' guardada como base de comparación.');
     }
 
+    public function instructionPublish(Request $request, PackingProcess $process)
+    {
+        $this->authorizePlanning($request);
+
+        $data = $request->validate([
+            'line_id' => ['required', 'integer', 'min:1'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $process->load(['shift']);
+
+        $date = $process->fecha ? Carbon::parse($process->fecha)->toDateString() : now()->toDateString();
+        $shiftId = (int) ($process->shift_id ?? 0);
+        $lineId = (int) $data['line_id'];
+        $reason = trim((string) ($data['reason'] ?? '')) ?: 'Publicación de instructivo';
+
+        // Despublicar versiones previas de esta línea/fecha/turno
+        PlanningInstructionVersion::query()
+            ->whereDate('fecha', $date)
+            ->where('shift_id', $shiftId)
+            ->where('packing_line_id', $lineId)
+            ->where('publicada', true)
+            ->update(['publicada' => false, 'publicada_en' => null, 'publicada_por' => null]);
+
+        // Buscar la última versión guardada (no necesariamente baseline)
+        $latest = PlanningInstructionVersion::query()
+            ->whereDate('fecha', $date)
+            ->where('shift_id', $shiftId)
+            ->where('packing_line_id', $lineId)
+            ->orderByDesc('version')
+            ->first();
+
+        if (! $latest) {
+            return back()->with('error', 'No hay una versión guardada para publicar.');
+        }
+
+        $latest->update([
+            'publicada' => true,
+            'publicada_en' => now('America/Santiago'),
+            'publicada_por' => auth()->id(),
+        ]);
+
+        $version = (int) ($latest->version ?? 0);
+
+        return back()->with('success', 'Versión '.$version.' publicada como instructivo vigente.');
+    }
+
     /**
      * Persiste el orden visible de los lotes de una línea (tabla "Procesos / lotes" del editor).
      *
@@ -4036,7 +4083,7 @@ class PackingProcessController extends Controller
                     ->where('shift_id', $shiftId)
                     ->where('packing_line_id', $lid)
                     ->where('version', $v)
-                    ->with('changer')
+                    ->with(['changer', 'publicador'])
                     ->first();
                 if (! $latest) {
                     continue;
@@ -4046,6 +4093,9 @@ class PackingProcessController extends Controller
                     'changed_by_name' => $latest->changer?->name,
                     'changed_at' => $latest->changed_at?->tz('America/Santiago')->toDateTimeString(),
                     'reason' => $latest->reason,
+                    'publicada' => (bool) ($latest->publicada ?? false),
+                    'publicada_en' => $latest->publicada_en?->tz('America/Santiago')->toDateTimeString(),
+                    'publicada_por_name' => $latest->publicador?->name,
                 ];
             }
         }

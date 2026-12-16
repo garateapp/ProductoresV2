@@ -18,6 +18,9 @@ class PlanningInstructionVersion extends Model
         'overrides',
         'sheets',
         'is_comparison_baseline',
+        'publicada',
+        'publicada_en',
+        'publicada_por',
         'reason',
         'changed_by',
         'changed_at',
@@ -30,6 +33,9 @@ class PlanningInstructionVersion extends Model
         'overrides' => 'array',
         'sheets' => 'array',
         'is_comparison_baseline' => 'boolean',
+        'publicada' => 'boolean',
+        'publicada_en' => 'datetime',
+        'publicada_por' => 'integer',
     ];
 
     public function shift(): BelongsTo
@@ -45,5 +51,10 @@ class PlanningInstructionVersion extends Model
     public function changer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'changed_by');
+    }
+
+    public function publicador(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'publicada_por');
     }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useForm, usePage } from '@inertiajs/react'
+import { Link, router, useForm, usePage } from '@inertiajs/react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
@@ -797,6 +797,28 @@ export default function Edit({
               Descargar PDF
             </Button>
           </a>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (!window.confirm('¿Publicar este instructivo como versión vigente?')) return
+              router.post(route('planning.processes.instruction.publish', process.id), {
+                line_id: lineId,
+                reason: 'Publicación desde editor',
+              }, {
+                preserveScroll: true,
+                onSuccess: () => {
+                  toast.success('Instructivo publicado como versión vigente.')
+                  window.location.reload()
+                },
+                onError: () => {
+                  toast.error('No se pudo publicar el instructivo.')
+                },
+              })
+            }}
+          >
+            <Save className="h-4 w-4 mr-2" />
+            Publicar instructivo
+          </Button>
         </div>
       </div>
 

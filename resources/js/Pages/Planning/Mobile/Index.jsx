@@ -214,7 +214,7 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
   useEffect(() => {
     const timer = window.setInterval(() => {
       router.reload({ preserveState: true, preserveScroll: true })
-    }, 300000)
+    }, 30000)
 
     return () => window.clearInterval(timer)
   }, [])
@@ -495,29 +495,49 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                       <span>Bins pasados</span>
                                       <span>Bins totales</span>
                                     </div>
-                                    <div className="grid grid-cols-5 gap-1">
-                                      {Array.from({ length: 10 }).map((_, i) => {
+                                    <div className="grid grid-cols-8 gap-0.5">
+                                      {Array.from({ length: Number(proceso.kilos_planificados || 0) }).map((_, i) => {
                                         const binNumber = i + 1
                                         const estaPasado = proceso.avance_fuente === 'folios'
                                           ? binNumber <= Number(proceso.kilos_vaciados)
-                                          : Number(proceso.porcentaje_avance || 0) >= (binNumber / 10) * 100
+                                          : Number(proceso.porcentaje_avance || 0) >= (binNumber / Number(proceso.kilos_planificados || 1)) * 100
                                         return (
                                           <div
                                             key={i}
-                                            className={`aspect-square rounded border flex items-center justify-center text-[9px] font-semibold ${
+                                            className={`aspect-square rounded border flex items-center justify-center ${
                                               estaPasado
-                                                ? 'bg-emerald-100 border-emerald-300 text-emerald-700'
-                                                : 'bg-gray-100 border-gray-300 text-gray-500'
+                                                ? 'bg-emerald-500 border-emerald-500'
+                                                : 'bg-gray-200 border-gray-300'
                                             }`}
                                             title={`Bin ${binNumber}${estaPasado ? ' · pasado' : ''}`}
-                                          >
-                                            {binNumber}
-                                          </div>
+                                          />
                                         )
                                       })}
                                     </div>
                                   </div>
                                 </>
+                              ) : null}
+                              {proceso.destino || proceso.embalaje ? (
+                                <div className="mb-2 mt-3 rounded-lg border border-gray-200 bg-gray-50 p-2">
+                                  <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                                    <span>Embalaje / Destino</span>
+                                    {proceso.instructivo_version_cambiado ? (
+                                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                                        Nueva versión
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2 text-xs">
+                                    <div className="rounded bg-white border border-gray-300 px-2 py-1">
+                                      <div className="text-gray-500">Embalaje</div>
+                                      <div className="font-semibold text-gray-900">{proceso.embalaje || '—'}</div>
+                                    </div>
+                                    <div className="rounded bg-white border border-gray-300 px-2 py-1">
+                                      <div className="text-gray-500">Destino</div>
+                                      <div className="font-semibold text-gray-900">{proceso.destino || '—'}</div>
+                                    </div>
+                                  </div>
+                                </div>
                               ) : null}
                               <div className="space-y-2">
                                 {proceso.filas.map((fila) => (
