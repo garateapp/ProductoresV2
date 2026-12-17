@@ -26,6 +26,7 @@ export default function IntegrationsMenu() {
         <DropdownMenuItem asChild><Link href={route('integrations.garces.defaults.index')} className="w-full">Defaults Pallet Garces</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href={route('integrations.garces.folios.index')} className="w-full">Enviar Folios a Garces</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href={route('integrations.failures.index')} className="w-full">Fallos</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href={route('integrations.folio-deductions.index')} className="w-full">Folios Rebajados</Link></DropdownMenuItem>
         <DropdownMenuItem asChild><Link href={route('integrations.simulator.index')} className="w-full">Simulador</Link></DropdownMenuItem>
 
         <DropdownMenuSeparator />

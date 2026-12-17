@@ -12,6 +12,7 @@ use App\Http\Controllers\Integrations\SimulatorController;
 use App\Http\Controllers\Integrations\SourceAdapterController;
 use App\Http\Controllers\Integrations\PendingMappingController;
 use App\Http\Controllers\Integrations\FailureController;
+use App\Http\Controllers\Integrations\FolioDeductionController;
 use App\Http\Controllers\Integrations\AuditController;
 use App\Http\Controllers\Integrations\ExportController;
 use App\Http\Controllers\Integrations\RuleController;
@@ -124,4 +125,7 @@ Route::middleware(['auth'])->prefix('integrations')->name('integrations.')->grou
 
     Route::get('exports', [ExportController::class, 'index'])->name('exports.index');
     Route::get('exports/{export}/download', [ExportController::class, 'download'])->name('exports.download');
+
+    Route::get('folio-deductions', [FolioDeductionController::class, 'index'])->name('folio-deductions.index');
+    Route::post('folio-deductions/export-excel', [FolioDeductionController::class, 'exportExcel'])->name('folio-deductions.export-excel');
 });

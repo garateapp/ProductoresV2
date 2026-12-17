@@ -331,6 +331,7 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
                 )}
                 {/* Bins pasados compacto */}
                 <div className="mt-4">
+                <div className="grid grid-cols-1 gap-0">
                   <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
                     <span>Bins pasados</span>
                     <span>Bins totales</span>
@@ -350,6 +351,7 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
                       )
                     })}
                   </div>
+                </div>
                 </div>
               </section>
             ) : (
