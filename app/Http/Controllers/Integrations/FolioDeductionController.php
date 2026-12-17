@@ -14,64 +14,76 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class FolioDeductionController extends Controller
 {
-    public function index(Request $request)
-    {
-        $validated = $request->validate([
-            'especie' => ['nullable', 'string', 'max:100'],
-            'desde' => ['nullable', 'date_format:Y-m-d'],
-            'hasta' => ['nullable', 'date_format:Y-m-d'],
-            'turno' => ['nullable', 'string', 'max:100'],
+
+public function index(Request $request)
+{
+    $validated = $request->validate([
+        'especie' => ['nullable', 'string', 'max:100'],
+        'desde' => ['nullable', 'date_format:Y-m-d'],
+        'hasta' => ['nullable', 'date_format:Y-m-d'],
+        'turno' => ['nullable', 'string', 'max:100'],
+    ]);
+
+    $query = FolioDeduction::query()
+        ->join('processes', 'folio_deductions.process_id', '=', 'processes.id')
+        ->leftJoin('shifts', 'processes.shift_id', '=', 'shifts.id')
+        ->select([
+            'folio_deductions.id',
+            'folio_deductions.folio',
+            'folio_deductions.quantity',
+            'folio_deductions.scanned_at',
+            'folio_deductions.created_at',
+            'processes.especie',
+            'processes.fecha',
+            'processes.numproceso',
+            'shifts.codigo as turno_codigo',
+            'shifts.nombre as turno_nombre'
         ]);
 
-        $query = FolioDeduction::query()
-            ->join('processes', 'folio_deductions.process_id', '=', 'processes.id')
-            ->leftJoin('shifts', 'processes.shift_id', '=', 'shifts.id')
-            ->select(
-                'folio_deductions.id',
-                'folio_deductions.folio',
-                'folio_deductions.quantity',
-                'folio_deductions.scanned_at',
-                'folio_deductions.created_at',
-                'processes.especie',
-                'processes.fecha',
-                'processes.numproceso',
-                'shifts.codigo as turno_codigo',
-                'shifts.nombre as turno_nombre',
-            );
-
-        if ($validated['especie']) {
-            $query->where('processes.especie', 'like', '%'.$validated['especie'].'%');
-        }
-
-        if ($validadoDesde = $validated['desde']) {
-            $query->whereDate('processes.fecha', '>=', $validadoDesde);
-        }
-
-        if ($validadoHasta = $validated['hasta']) {
-            $query->whereDate('processes.fecha', '<=', $validadoHasta);
-        }
-
-        if ($validated['turno']) {
-            $query->where(function ($q) use ($validated['turno']) {
-                $q->where('shifts.codigo', 'like', '%'.$validated['turno'].'%')
-                  ->orWhere('shifts.nombre', 'like', '%'.$validated['turno'].'%');
-            });
-        }
-
-        $rows = $query->orderByDesc('folio_deductions.scanned_at')
-            ->paginate(25)
-            ->withQueryString();
-
-        $especies = PackingProcess::distinct()->pluck('especie')->sort()->filter()->values()->all();
-        $turnos = Shift::where('activo', true)->pluck('codigo', 'id')->all();
-
-        return Inertia::render('Integrations/FolioDeductions/Index', [
-            'rows' => $rows,
-            'filters' => $validated,
-            'especies' => $especies,
-            'turnos' => $turnos,
-        ]);
+    if (!empty($validated['especie'])) {
+        $query->where('processes.especie', 'like', '%' . $validated['especie'] . '%');
     }
+
+    if (!empty($validated['desde'])) {
+        $query->where('processes.fecha', '>=', $validated['desde']);
+    }
+
+    if (!empty($validated['hasta'])) {
+        $query->where('processes.fecha', '<=', $validated['hasta']);
+    }
+
+    if (!empty($validated['turno'])) {
+        $query->where(function ($q) use ($validated) {
+            $q->where('shifts.codigo', 'like', '%' . $validated['turno'] . '%')
+              ->orWhere('shifts.nombre', 'like', '%' . $validated['turno'] . '%');
+        });
+    }
+
+    $rows = $query
+        ->orderByDesc('folio_deductions.scanned_at')
+        ->paginate(25)
+        ->withQueryString();
+
+    $especies = PackingProcess::query()
+        ->distinct()
+        ->pluck('especie')
+        ->filter()
+        ->sort()
+        ->values()
+        ->all();
+
+    $turnos = Shift::where('activo', true)
+        ->pluck('codigo', 'id')
+        ->all();
+
+    return Inertia::render('Integrations/FolioDeductions/Index', [
+        'rows' => $rows,
+        'filters' => $validated,
+        'especies' => $especies,
+        'turnos' => $turnos,
+    ]);
+}
+
 
     public function exportExcel(Request $request)
     {
