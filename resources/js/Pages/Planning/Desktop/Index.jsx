@@ -171,11 +171,11 @@ function LotCard({ fila }) {
 
 export default function DesktopPlanningIndex({ filters = {}, options = {}, enCurso = [], grupos = [], resumen = {}, velocidad = [] }) {
   const apply = (patch) => {
-    router.get(route('planning.mobile.index'), { ...filters, ...patch }, { preserveState: true, preserveScroll: true, replace: true })
+    router.get(route('planning.desktop.index'), { ...filters, ...patch }, { preserveState: true, preserveScroll: true, replace: true })
   }
 
   const limpiar = () => {
-    router.get(route('planning.mobile.index'), {}, { preserveState: true, preserveScroll: true, replace: true })
+    router.get(route('planning.desktop.index'), {}, { preserveState: true, preserveScroll: true, replace: true })
   }
 
   const planes = resumen.planificados || {}

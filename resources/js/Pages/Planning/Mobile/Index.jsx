@@ -495,7 +495,7 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                       <span>Bins pasados</span>
                                       <span>Bins totales</span>
                                     </div>
-                                    <div className="grid grid-cols-8 gap-0.5">
+                                    <div className="grid grid-cols-8 gap-0">
                                       {Array.from({ length: Number(proceso.kilos_planificados || 0) }).map((_, i) => {
                                         const binNumber = i + 1
                                         const estaPasado = proceso.avance_fuente === 'folios'
@@ -504,7 +504,7 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                         return (
                                           <div
                                             key={i}
-                                            className={`w-5 h-5 rounded border flex items-center justify-center ${
+                                            className={`w-2.5 h-2.5 rounded border flex items-center justify-center ${
                                               estaPasado
                                                 ? 'bg-emerald-500 border-emerald-500'
                                                 : 'bg-gray-200 border-gray-300'

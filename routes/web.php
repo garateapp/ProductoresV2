@@ -52,6 +52,7 @@ Route::get('/admin/query-runner', [QueryRunnerController::class, 'index'])->midd
 Route::post('/admin/query-runner/run', [QueryRunnerController::class, 'run'])->middleware(['auth', 'verified'])->name('admin.query-runner.run');
 
 Route::get('/planning/movil', [App\Http\Controllers\Planning\MobilePlanningController::class, 'index'])->name('planning.mobile.index');
+Route::get('/planning/desktop', [App\Http\Controllers\Planning\DesktopPlanningController::class, 'index'])->name('planning.desktop.index');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
