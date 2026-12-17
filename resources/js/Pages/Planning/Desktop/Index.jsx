@@ -59,12 +59,6 @@ const ESTADO_OPTIONS = [
   { value: 'sin_planificar', label: 'Sin planificar' },
 ]
 
-const ESTADO_BADGE = {
-  planificado: 'bg-red-100 border-red-200 text-red-800',
-  procesado: 'bg-amber-100 border-amber-200 text-amber-800',
-  en_proceso: 'bg-emerald-100 border-emerald-200 text-emerald-800',
-}
-
 function FilterSelect({ label, value, options, onChange, allLabel }) {
   return (
     <label className="block">
@@ -83,7 +77,7 @@ function FilterSelect({ label, value, options, onChange, allLabel }) {
   )
 }
 
-function LotCard({ fila }) {
+function LotCard({ fila, compact = false }) {
   const [open, setOpen] = useState(false)
   const planned = Boolean(fila.planned)
   const procesado = fila.estado === 'Procesado'
@@ -92,21 +86,29 @@ function LotCard({ fila }) {
   const avanceFuente = String(fila.avance_fuente ?? 'unitec')
   const estadoKey = procesado ? 'procesado' : enProceso ? 'en_proceso' : 'planificado'
 
+  const ESTADO_BADGE = {
+    planificado: 'bg-red-100 border-red-200 text-red-800',
+    procesado: 'bg-amber-100 border-amber-200 text-amber-800',
+    en_proceso: 'bg-emerald-100 border-emerald-200 text-emerald-800',
+  }
+
   return (
     <article
-      className={`rounded-xl border p-4 shadow-sm transition-all hover:shadow-md ${
+      className={`rounded-lg border p-3 shadow-sm mb-3 transition-all hover:shadow-md ${
         procesado ? 'border-amber-200 bg-amber-50' : planned ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'
       }`}
     >
-      <div className="flex items-start justify-between gap-3 mb-2">
+      <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <div className="text-sm font-bold text-gray-900 truncate">N° lote {fila.n_g_recepcion}</div>
+            <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-gray-900 truncate`}>
+              N° lote {fila.n_g_recepcion}
+            </div>
             <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold border ${ESTADO_BADGE[estadoKey]}`}>
               {procesado ? 'Procesado' : enProceso ? 'En proceso' : 'Planificado'}
             </span>
           </div>
-          <div className="mt-1 text-xs text-gray-600">
+          <div className="mt-1 text-[10px] text-gray-600">
             {planned ? `N° proceso ${fila.numproceso} · Exportación ${formatPorcentaje(fila.porcentaje_exportacion)}` : 'Sin proceso'}
           </div>
           {especie && especie !== '—' && (
@@ -114,17 +116,15 @@ function LotCard({ fila }) {
           )}
         </div>
         <div className="text-right">
-          <div className="text-base font-bold text-gray-900">{formatNumber(fila.cantidad_bins)} bins</div>
+          <div className={`${compact ? 'text-sm' : 'text-base'} font-bold text-gray-900`}>
+            {formatNumber(fila.cantidad_bins)} bins
+          </div>
           <div className="text-[10px] text-gray-500">{formatNumber(fila.peso_neto)} kg</div>
         </div>
       </div>
 
-      {procesado && !open ? (
-        <div className="mt-2 text-xs text-gray-600 text-right">
-          {formatNumber(fila.peso_neto)} kg · {formatNumber(fila.cantidad_bins)} bins
-        </div>
-      ) : (
-        <div className="mt-3 grid grid-cols-3 gap-2">
+      {!compact && (
+        <div className="mt-2 grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-gray-50 p-2">
             <div className="text-[10px] text-gray-500 uppercase">Kilos</div>
             <div className="text-sm font-bold text-gray-900">{formatNumber(fila.peso_neto)}</div>
@@ -148,7 +148,7 @@ function LotCard({ fila }) {
 
       <button
         type="button"
-        className="mt-3 w-full rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+        className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
@@ -156,9 +156,9 @@ function LotCard({ fila }) {
       </button>
 
       {open ? (
-        <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-gray-100 pt-3 text-xs">
+        <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-gray-100 pt-2 text-xs">
           {Object.entries(fila.detalle || {}).map(([key, value]) => (
-            <div key={key} className="flex justify-between gap-3">
+            <div key={key} className="flex justify-between gap-2">
               <dt className="capitalize text-gray-500">{key.replaceAll('_', ' ')}</dt>
               <dd className="text-right font-semibold text-gray-800">{String(value)}</dd>
             </div>
@@ -188,6 +188,32 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
     )
   )
 
+  // Proceso activo: primero con porcentaje > 0 o en proceso
+  const procesoActivo = grupos.flatMap((turno) =>
+    turno.lineas.flatMap((linea) =>
+      linea.procesos ?? []
+    )
+  ).find((p) => p.porcentaje_avance !== null && Number(p.porcentaje_avance) > 0)
+
+  // Recolectar lotes del proceso activo y lotes pendientes
+  const lotesActivo = []
+  const lotesPendientes = []
+
+  grupos.forEach((turno) => {
+    turno.lineas.forEach((linea) => {
+      linea.procesos.forEach((proceso) => {
+        const esActivo = proceso.porcentaje_avance !== null && Number(proceso.porcentaje_avance) > 0
+        proceso.filas.forEach((fila) => {
+          if (esActivo) {
+            lotesActivo.push({ ...fila, _turno: turno.turno, _linea: linea.linea, _proceso: proceso.proceso, _especie: proceso.especie })
+          } else if (!fila.procesado && !fila.procesando) {
+            lotesPendientes.push({ ...fila, _turno: turno.turno, _linea: linea.linea, _proceso: proceso.proceso, _especie: proceso.especie })
+          }
+        })
+      })
+    })
+  })
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       router.reload({ preserveState: true, preserveScroll: true })
@@ -197,287 +223,172 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
 
   return (
     <>
-      <Head title="Planificación - Packing" />
+      <Head title="Planificación - Packing Desktop" />
 
-      <main className="min-h-screen bg-gray-50 pb-8">
-        <div className="mx-auto w-full max-w-7xl px-6 py-6">
-          {/* Header */}
-          <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Planificación de Packing</h1>
-              <p className="mt-1 text-sm text-gray-600">Línea de packing · estados, lotes y avance en tiempo real</p>
+      <main className="min-h-screen bg-gray-50 p-0 m-0">
+        {/* Barra superior compacta */}
+        <header className="border-b border-gray-200 bg-white px-4 py-3 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-base font-bold text-gray-900">Planificación de Packing</h1>
+            <p className="text-[10px] text-gray-500">Línea de packing · estados y avance en tiempo real</p>
+          </div>
+          <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span className="text-xs text-gray-600">Actualiza cada 30 s</span>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="px-3 py-1 rounded-full bg-gray-200 text-xs font-semibold text-gray-700">
-                Actualiza cada 30 s
-              </span>
-            </div>
-          </header>
+            <button
+              type="button"
+              className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-gray-800 transition-colors"
+              onClick={limpiar}
+            >
+              Limpiar
+            </button>
+          </div>
+        </header>
 
-          {/* Filtros */}
-          <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm mb-6">
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
-              <FilterSelect label="Variedad" value={filters.variedad} options={options.variedades} allLabel="Todas" onChange={(v) => apply({ variedad: v })} />
-              <FilterSelect label="Línea" value={filters.linea} options={options.lineas} allLabel="Todas" onChange={(v) => apply({ linea: v })} />
-              <FilterSelect label="Turno" value={filters.turno} options={options.turnos} allLabel="Todos" onChange={(v) => apply({ turno: v })} />
-              <FilterSelect label="Exportadora" value={filters.exportadora} options={options.exportadoras} allLabel="Todas" onChange={(v) => apply({ exportadora: v })} />
-              <FilterSelect label="Estado" value={filters.estado} options={ESTADO_OPTIONS} allLabel="Todo" onChange={(v) => apply({ estado: v })} />
+        <div className="grid grid-cols-3 gap-0 h-[calc(100vh-56px)] overflow-hidden">
+          {/* Panel izquierdo 2/3: proceso y lote activo */}
+          <div className="col-span-2 bg-white border-r border-gray-200 overflow-y-auto p-4">
+            <div className="mb-4">
+              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Proceso en ejecución</h2>
+              <p className="text-[10px] text-gray-500">Indicadores del lote que se está procesando</p>
             </div>
-            <div className="flex items-center gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Fecha</span>
-                <input
-                  type="date"
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none"
-                  value={filterValue(filters.fecha)}
-                  onChange={(event) => apply({ fecha: event.target.value })}
-                />
-              </label>
-              <button
-                type="button"
-                className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 transition-colors"
-                onClick={limpiar}
-              >
-                Limpiar filtros
-              </button>
-            </div>
-          </section>
 
-          {/* Resumen */}
-          <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-            <div className="rounded-xl border border-gray-200 bg-white p-4">
-              <div className="text-sm text-gray-500">Total kilos</div>
-              <div className="text-2xl font-bold text-gray-900">{formatNumber(resumen.kilos)}</div>
+            {/* Resumen rápido */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+              <div className="rounded-xl border border-gray-200 bg-white p-3">
+                <div className="text-[10px] text-gray-500 uppercase">Total kilos</div>
+                <div className="text-xl font-bold text-gray-900">{formatNumber(resumen.kilos)}</div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-white p-3">
+                <div className="text-[10px] text-gray-500 uppercase">Total bins</div>
+                <div className="text-xl font-bold text-gray-900">{formatNumber(resumen.bins)}</div>
+              </div>
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3">
+                <div className="text-[10px] text-red-700 uppercase">Planificados</div>
+                <div className="text-xl font-bold text-red-800">{formatNumber(planes.kilos)} kg</div>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                <div className="text-[10px] text-emerald-700 uppercase">Disponibles</div>
+                <div className="text-xl font-bold text-emerald-800">{formatNumber(disponibles.kilos)} kg</div>
+              </div>
             </div>
-            <div className="rounded-xl border border-gray-200 bg-white p-4">
-              <div className="text-sm text-gray-500">Total bins</div>
-              <div className="text-2xl font-bold text-gray-900">{formatNumber(resumen.bins)}</div>
-            </div>
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4">
-              <div className="text-sm text-red-700">Planificados</div>
-              <div className="text-2xl font-bold text-red-800">{formatNumber(planes.kilos)} kg</div>
-              <div className="text-sm text-red-700">{formatNumber(planes.lotes)} lotes</div>
-            </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-              <div className="text-sm text-emerald-700">Disponibles</div>
-              <div className="text-2xl font-bold text-emerald-800">{formatNumber(disponibles.kilos)} kg</div>
-              <div className="text-sm text-emerald-700">{formatNumber(disponibles.lotes)} lotes</div>
-            </div>
-            {hayCereza ? (
-              velocidadPorLinea.length > 0 ? (
-                velocidadPorLinea.map((linea) => (
-                  <div key={linea.linea_codigo} className="col-span-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <div className="text-sm text-sky-700">Velocidad · {linea.linea}</div>
-                        <div className="text-xs text-sky-600">{linea.turnos || 'Unitec en vivo'}</div>
-                      </div>
-                      <div className="text-xl font-bold text-sky-900">{formatNumber(linea.kg_hora, 0)} kg/h</div>
-                    </div>
-                    <div className="mt-2 text-xs text-sky-600">Actualiza cada 30 segundos</div>
+
+            {/* Velocidad */}
+            {hayCereza && (
+              <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-3">
+                <div className="flex items-start justify-between gap-3 mb-2">
+                  <div>
+                    <div className="text-xs text-sky-700 uppercase font-semibold">Velocidad de línea</div>
+                    {velocidadPorLinea.length > 0 ? (
+                      velocidadPorLinea.map((linea) => (
+                        <div key={linea.linea_codigo} className="text-[10px] text-sky-600">{linea.linea}</div>
+                      ))
+                    ) : (
+                      <div className="text-[10px] text-sky-600">todas las líneas</div>
+                    )}
                   </div>
-                ))
-              ) : (
-                <div className="col-span-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
-                  <div className="text-sm text-sky-700">Velocidad · todas las líneas</div>
-                  <div className="text-xl font-bold text-sky-900">—</div>
-                  <div className="text-xs text-sky-600">Unitec en vivo · actualiza cada 30 segundos</div>
-                </div>
-              )
-            ) : null}
-          </section>
-
-          {/* Procesos en curso */}
-          {enCurso.length > 0 ? (
-            <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-bold text-emerald-900 uppercase tracking-wider">Procesos en curso</h2>
-                  <p className="text-xs text-emerald-700">Avance recuperado desde Unitec</p>
-                </div>
-                <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                  {enCurso.length} en curso
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {enCurso.map((avance) => (
-                  <article key={`en-curso-${avance.numero_proceso}`} className="rounded-lg border border-emerald-200 bg-white p-4">
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-bold text-gray-900">Proceso {avance.numero_proceso}</div>
-                        <div className="text-[10px] text-gray-500">Inicio {formatInicio(avance.inicio)}</div>
-                      </div>
-                      <div className="text-right text-base font-bold text-emerald-700">
-                        {formatNumber(avance.porcentaje_avance, 1)}%
-                      </div>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100 mb-2">
-                      <div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, Math.max(0, Number(avance.porcentaje_avance || 0)))}%` }} />
-                    </div>
-                    <div className="text-sm text-emerald-700">
-                      {formatNumber(avance.kilos_vaciados)} / {formatNumber(avance.kilos_planificados)} kg
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {/* Turnos / Líneas / Procesos */}
-          <section className="space-y-6">
-            {grupos.length === 0 ? (
-              <div className="rounded-xl border border-gray-200 bg-white p-12 text-center text-sm text-gray-600">
-                Sin datos para los filtros seleccionados.
-              </div>
-            ) : (
-              grupos.map((turno) => (
-                <div key={`turno-${turno.turno}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-                  <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3 mb-4">
-                    <div>
-                      <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Turno {turno.turno}</h2>
-                      <p className="text-[10px] text-gray-500">{formatNumber(turno.lotes)} lotes</p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-base font-bold text-gray-900">{formatNumber(turno.kilos)} kg</div>
-                      <div className="text-[10px] text-gray-500">{formatNumber(turno.bins)} bins</div>
-                    </div>
+                  <div className="text-2xl font-bold text-sky-900">
+                    {velocidadPorLinea.length > 0
+                      ? velocidadPorLinea.reduce((a, b) => a + Number(b.kg_hora || 0), 0).toLocaleString('es-CL')
+                      : '—'
+                    } kg/h
                   </div>
-
-                  {turno.lineas.map((linea) => (
-                    <div key={`${turno.turno}-${linea.linea}`} className="mb-4">
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <div className="text-sm font-bold text-gray-700">Línea {linea.linea}</div>
-                        <div className="text-right text-xs text-gray-500">
-                          {formatNumber(linea.kilos)} kg · {formatNumber(linea.bins)} bins
-                        </div>
-                      </div>
-                      <div className="space-y-3">
-                        {linea.procesos.map((proceso) => (
-                          <div key={`${turno.turno}-${linea.linea}-${proceso.proceso}`}>
-                            <div className="mb-3 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-3 flex-wrap">
-                                <span className="text-xs font-semibold text-gray-800">
-                                  {proceso.proceso === 'Sin proceso' ? 'Sin proceso' : `Proceso ${proceso.proceso}`}
-                                </span>
-                                {proceso.especie && proceso.especie !== '—' && (
-                                  <span className="text-[10px] text-gray-500 uppercase tracking-wider">{proceso.especie}</span>
-                                )}
-                                {proceso.procesado && (
-                                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">Procesado</span>
-                                )}
-                                {proceso.procesando && (
-                                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">En proceso</span>
-                                )}
-                                {!proceso.procesando && !proceso.procesado && proceso.planificados > 0 && (
-                                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-semibold text-red-800">Planificado</span>
-                                )}
-                              </div>
-                              <div className="text-right text-xs text-gray-500">
-                                {formatNumber(proceso.kilos)} kg · {formatNumber(proceso.bins)} bins
-                              </div>
-                            </div>
-
-                            {proceso.porcentaje_avance !== null && Number(proceso.porcentaje_avance) > 0 ? (
-                              <>
-                                <div className="mb-3 rounded-xl border rounded-xl bg-emerald-50 p-3">
-                                  <div className="mb-2 flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-xs font-semibold text-emerald-900 uppercase">Avance del proceso</span>
-                                      {proceso.avance_fuente === 'folios' && (
-                                        <span className="rounded-full bg-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">Folios</span>
-                                      )}
-                                      <span className="text-xs font-bold text-emerald-700">{formatNumber(proceso.porcentaje_avance, 1)}%</span>
-                                    </div>
-                                    <div className="w-8 h-8 rounded-full border-4 border-emerald-200 border-t-emerald-600 flex items-center justify-center relative overflow-hidden">
-                                      <div className="absolute inset-0 flex items-center justify-center">
-                                        <span className="text-[10px] font-bold text-emerald-900">{Math.round(Number(proceso.porcentaje_avance || 0))}%</span>
-                                      </div>
-                                      <div className="absolute inset-0 border-4 border-transparent border-t-emerald-600 rounded-full" style={{
-                                        transform: `rotate(${Math.min(100, Math.max(0, Number(proceso.porcentaje_avance || 0)) / 100 * 360)}deg)`,
-                                      }} />
-                                    </div>
-                                  </div>
-                                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-emerald-100">
-                                    <div className="h-full rounded-full bg-emerald-600 transition-all duration-500" style={{ width: `${Math.min(100, Math.max(0, Number(proceso.porcentaje_avance || 0)))}%` }} />
-                                  </div>
-                                  <div className="mt-1 flex justify-between text-[10px] text-emerald-700">
-                                    <span>
-                                      {proceso.avance_fuente === 'folios'
-                                        ? `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} bins`
-                                        : `${formatNumber(proceso.kilos_vaciados)} / ${formatNumber(proceso.kilos_planificados)} kg`}
-                                    </span>
-                                    <span className="text-emerald-500">1 folio = 1 bin</span>
-                                  </div>
-                                  {proceso.avance_fuente === 'folios' && proceso.kilos_planificados > proceso.kilos_vaciados && (
-                                    <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-700">
-                                      <span className="font-semibold">Faltan por pasar:</span>
-                                      <span className="font-bold">{formatNumber(proceso.kilos_planificados - proceso.kilos_vaciados)} bins</span>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="mb-3 mt-2">
-                                  <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
-                                    <span>Bins pasados</span>
-                                    <span>Bins totales</span>
-                                  </div>
-                                  <div className="grid grid-cols-8 gap-0">
-                                    {Array.from({ length: Number(proceso.kilos_planificados || 0) }).map((_, i) => {
-                                      const binNumber = i + 1
-                                      const estaPasado = proceso.avance_fuente === 'folios'
-                                        ? binNumber <= Number(proceso.kilos_vaciados)
-                                        : Number(proceso.porcentaje_avance || 0) >= (binNumber / Number(proceso.kilos_planificados || 1)) * 100
-                                      return (
-                                        <div
-                                          key={i}
-                                          className={`w-2.5 h-2.5 rounded border flex items-center justify-center ${
-                                            estaPasado ? 'bg-emerald-500 border-emerald-500' : 'bg-gray-200 border-gray-300'
-                                          }`}
-                                          title={`Bin ${binNumber}${estaPasado ? ' · pasado' : ''}`}
-                                        />
-                                      )
-                                    })}
-                                  </div>
-                                </div>
-                              </>
-                            ) : null}
-
-                            {proceso.destino || proceso.embalaje ? (
-                              <div className="mb-3 mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
-                                <div className="flex justify-between mb-1 text-xs text-gray-500 uppercase tracking-wider font-semibold">
-                                  <span>Embalaje / Destino</span>
-                                  {proceso.instructivo_version_cambiado && (
-                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
-                                      Nueva versión v{proceso.instructivo_version || ''}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="grid grid-cols-2 gap-2 text-xs">
-                                  <div className="rounded bg-white border border-gray-300 px-2 py-1.5">
-                                    <div className="text-gray-500">Embalaje</div>
-                                    <div className="font-semibold text-gray-900">{proceso.embalajes?.length ? proceso.embalajes.join(' · ') : (proceso.embalaje || '—')}</div>
-                                  </div>
-                                  <div className="rounded bg-white border border-gray-300 px-2 py-1.5">
-                                    <div className="text-gray-500">Destino</div>
-                                    <div className="font-semibold text-gray-900">{proceso.destinos?.length ? proceso.destinos.join(' · ') : (proceso.destino || '—')}</div>
-                                  </div>
-                                </div>
-                              </div>
-                            ) : null}
-
-                            <div className="space-y-2">
-                              {proceso.filas.map((fila) => (
-                                <LotCard key={String(fila.clave)} fila={fila} />
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
                 </div>
-              ))
+                <div className="text-[10px] text-sky-600">Actualiza cada 30 segundos</div>
+              </div>
             )}
-          </section>
+
+            {/* Lote activo */}
+            {procesoActivo ? (
+              <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 mb-6">
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div>
+                    <div className="text-sm font-bold text-emerald-900">Proceso {procesoActivo.proceso}</div>
+                    <div className="text-[10px] text-emerald-700">
+                      Especie: {procesoActivo.especie} · Línea {procesoActivo._linea ?? '—'} · Turno {procesoActivo._turno ?? '—'}
+                    </div>
+                  </div>
+                  <div className="text-right text-xl font-bold text-emerald-700">
+                    {formatNumber(procesoActivo.porcentaje_avance, 1)}%
+                  </div>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100 mb-2">
+                  <div
+                    className="h-full rounded-full bg-emerald-600"
+                    style={{ width: `${Math.min(100, Math.max(0, Number(procesoActivo.porcentaje_avance || 0)))}%` }}
+                  />
+                </div>
+                <div className="text-sm text-emerald-700">
+                  {formatNumber(procesoActivo.kilos_vaciados)} / {formatNumber(procesoActivo.kilos_planificados)} kg
+                </div>
+                {procesoActivo.avance_fuente === 'folios' && procesoActivo.kilos_planificados > procesoActivo.kilos_vaciados && (
+                  <div className="mt-2 flex items-center gap-1 text-[10px] text-amber-700">
+                    <span className="font-semibold">Faltan por pasar:</span>
+                    <span className="font-bold">{formatNumber(procesoActivo.kilos_planificados - procesoActivo.kilos_vaciados)} bins</span>
+                  </div>
+                )}
+                {/* Bins pasados compacto */}
+                <div className="mt-4">
+                  <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                    <span>Bins pasados</span>
+                    <span>Bins totales</span>
+                  </div>
+                  <div className="grid grid-cols-8 gap-0">
+                    {Array.from({ length: Number(procesoActivo.kilos_planificados || 0) }).map((_, i) => {
+                      const binNumber = i + 1
+                      const estaPasado = binNumber <= Number(procesoActivo.kilos_vaciados)
+                      return (
+                        <div
+                          key={i}
+                          className={`w-2.5 h-2.5 rounded border flex items-center justify-center ${
+                            estaPasado ? 'bg-emerald-500 border-emerald-500' : 'bg-gray-200 border-gray-300'
+                          }`}
+                          title={`Bin ${binNumber}${estaPasado ? ' · pasado' : ''}`}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <div className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-600 mb-6">
+                No hay proceso en ejecución.
+              </div>
+            )}
+
+            {/* Detalle de lotes del proceso activo */}
+            <div className="mb-6">
+              <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-3">Lotes del proceso actual</h3>
+              <div className="space-y-2">
+                {lotesActivo.length > 0 ? (
+                  lotesActivo.map((fila) => <LotCard key={String(fila.clave)} fila={fila} />)
+                ) : (
+                  <div className="rounded-lg border border-gray-200 bg-white p-4 text-center text-sm text-gray-600">
+                    Sin lotes asignados.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Panel derecho 1/3: lotes pendientes */}
+          <div className="bg-white overflow-y-auto p-4">
+            <div className="mb-4">
+              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Pendientes por procesar</h2>
+              <p className="text-[10px] text-gray-500">Lotes que continúan a ser procesados</p>
+            </div>
+            <div className="space-y-2">
+              {lotesPendientes.length > 0 ? (
+                lotesPendientes.map((fila) => <LotCard key={String(fila.clave)} fila={fila} compact />)
+              ) : (
+                <div className="rounded-lg border border-gray-200 bg-white p-6 text-center text-sm text-gray-600">
+                  Sin lotes pendientes.
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </main>
     </>
