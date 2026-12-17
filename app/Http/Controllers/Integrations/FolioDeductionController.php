@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Integrations;
 
 use App\Http\Controllers\Controller;
 use App\Models\FolioDeduction;
-use App\Models\PackingProcess;
-use App\Models\Shift;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -14,123 +12,153 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class FolioDeductionController extends Controller
 {
+    /**
+     * Obtiene los IDs de PKG_G_Produccion (SQL Server) que cumplen los filtros
+     * de especie, fecha y turno, devolviendo un mapa id => datos del proceso.
+     */
+    private function obtenerProduccionesFiltradas(array $filtros): array
+    {
+        $especie = $filtros['especie'] ?? '';
+        $desde = $filtros['desde'] ?? '';
+        $hasta = $filtros['hasta'] ?? '';
+        $turno = $filtros['turno'] ?? '';
 
-public function index(Request $request)
-{
-    $validated = $request->validate([
-        'especie' => ['nullable', 'string', 'max:100'],
-        'desde' => ['nullable', 'date_format:Y-m-d'],
-        'hasta' => ['nullable', 'date_format:Y-m-d'],
-        'turno' => ['nullable', 'string', 'max:100'],
-    ]);
+        $query = DB::connection('sqlsrv')
+            ->table('PKG_G_Produccion as p')
+            ->leftJoin('PRO_P_Especies as e', 'p.id_pro_p_especies_filtro', '=', 'e.id')
+            ->leftJoin('PRO_P_Turnos as t', 'p.Id_Pro_p_Turnos_Principal', '=', 't.id')
+            ->select(
+                'p.id as produccion_id',
+                'p.numero_i',
+                'p.fecha',
+                'e.nombre as especie',
+                't.codigo as turno_codigo',
+                't.nombre as turno_nombre',
+            );
 
-    $query = FolioDeduction::query()
-        ->join('processes', 'folio_deductions.process_id', '=', 'processes.id')
-        ->leftJoin('shifts', 'processes.shift_id', '=', 'shifts.id')
-        ->select([
-            'folio_deductions.id',
-            'folio_deductions.folio',
-            'folio_deductions.quantity',
-            'folio_deductions.scanned_at',
-            'folio_deductions.created_at',
-            'processes.especie',
-            'processes.fecha',
-            'processes.numproceso',
-            'shifts.codigo as turno_codigo',
-            'shifts.nombre as turno_nombre'
+        if ($especie !== '') {
+            $query->where('e.nombre', 'like', '%'.$especie.'%');
+        }
+
+        if ($desde !== '') {
+            $query->whereDate('p.fecha', '>=', $desde);
+        }
+
+        if ($hasta !== '') {
+            $query->whereDate('p.fecha', '<=', $hasta);
+        }
+
+        if ($turno !== '') {
+            $query->where(function ($q) use ($turno) {
+                $q->where('t.codigo', 'like', '%'.$turno.'%')
+                  ->orWhere('t.nombre', 'like', '%'.$turno.'%');
+            });
+        }
+
+        $rows = $query->get();
+
+        $mapa = [];
+        foreach ($rows as $r) {
+            $mapa[(int) $r->produccion_id] = [
+                'numero_i' => $r->numero_i,
+                'fecha' => $r->fecha,
+                'especie' => $r->especie,
+                'turno_codigo' => $r->turno_codigo,
+                'turno_nombre' => $r->turno_nombre,
+            ];
+        }
+
+        return $mapa;
+    }
+
+    public function index(Request $request)
+    {
+        $validated = $request->validate([
+            'especie' => ['nullable', 'string', 'max:100'],
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d'],
+            'turno' => ['nullable', 'string', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-    if (!empty($validated['especie'])) {
-        $query->where('processes.especie', 'like', '%' . $validated['especie'] . '%');
-    }
+        $mapaProducciones = $this->obtenerProduccionesFiltradas($validated);
+        $idsProduccion = array_keys($mapaProducciones);
 
-    if (!empty($validated['desde'])) {
-        $query->where('processes.fecha', '>=', $validated['desde']);
-    }
+        $query = FolioDeduction::query();
 
-    if (!empty($validated['hasta'])) {
-        $query->where('processes.fecha', '<=', $validated['hasta']);
-    }
+        if (!empty($validated['q'])) {
+            $query->where('folio', 'like', '%'.$validated['q'].'%');
+        }
 
-    if (!empty($validated['turno'])) {
-        $query->where(function ($q) use ($validated) {
-            $q->where('shifts.codigo', 'like', '%' . $validated['turno'] . '%')
-              ->orWhere('shifts.nombre', 'like', '%' . $validated['turno'] . '%');
+        if (!empty($idsProduccion)) {
+            $query->whereIn('process_id', $idsProduccion);
+        } else {
+            $query->whereRaw('1 = 0');
+        }
+
+        $rows = $query->orderByDesc('scanned_at')->paginate(25)->withQueryString();
+
+        // Enriquecer cada fila con datos de producción SQL Server
+        $rows->getCollection()->transform(function ($fd) use ($mapaProducciones) {
+            $produccion = $mapaProducciones[$fd->process_id] ?? null;
+            $fd->numero_i = $produccion['numero_i'] ?? null;
+            $fd->fecha_proceso = $produccion['fecha'] ? \Carbon\Carbon::parse($produccion['fecha'])->format('Y-m-d') : null;
+            $fd->especie = $produccion['especie'] ?? null;
+            $fd->turno_codigo = $produccion['turno_codigo'] ?? null;
+            $fd->turno_nombre = $produccion['turno_nombre'] ?? null;
+            return $fd;
         });
+
+        $especies = DB::connection('sqlsrv')
+            ->table('PRO_P_Especies')
+            ->select('nombre')
+            ->distinct()
+            ->orderBy('nombre')
+            ->pluck('nombre')
+            ->filter()
+            ->values()
+            ->all();
+
+        $turnos = DB::connection('sqlsrv')
+            ->table('PRO_P_Turnos')
+            ->select('codigo', 'nombre')
+            ->orderBy('codigo')
+            ->get();
+
+        return Inertia::render('Integrations/FolioDeductions/Index', [
+            'rows' => $rows,
+            'filters' => $validated,
+            'especies' => $especies,
+            'turnos' => $turnos,
+        ]);
     }
-
-    $rows = $query
-        ->orderByDesc('folio_deductions.scanned_at')
-        ->paginate(25)
-        ->withQueryString();
-
-    $especies = PackingProcess::query()
-        ->distinct()
-        ->pluck('especie')
-        ->filter()
-        ->sort()
-        ->values()
-        ->all();
-
-    $turnos = Shift::where('activo', true)
-        ->pluck('codigo', 'id')
-        ->all();
-
-    return Inertia::render('Integrations/FolioDeductions/Index', [
-        'rows' => $rows,
-        'filters' => $validated,
-        'especies' => $especies,
-        'turnos' => $turnos,
-    ]);
-}
-
 
     public function exportExcel(Request $request)
     {
         $validated = $request->validate([
-        'especie' => ['nullable', 'string', 'max:100'],
-        'desde' => ['nullable', 'date_format:Y-m-d'],
-        'hasta' => ['nullable', 'date_format:Y-m-d'],
-        'turno' => ['nullable', 'string', 'max:100'],
-    ]);
-
-    $query = FolioDeduction::query()
-        ->join('processes', 'folio_deductions.process_id', '=', 'processes.id')
-        ->leftJoin('shifts', 'processes.shift_id', '=', 'shifts.id')
-        ->select([
-            'folio_deductions.id',
-            'folio_deductions.folio',
-            'folio_deductions.quantity',
-            'folio_deductions.scanned_at',
-            'folio_deductions.created_at',
-            'processes.especie',
-            'processes.fecha',
-            'processes.numproceso',
-            'shifts.codigo as turno_codigo',
-            'shifts.nombre as turno_nombre'
+            'especie' => ['nullable', 'string', 'max:100'],
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d'],
+            'turno' => ['nullable', 'string', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-    if (!empty($validated['especie'])) {
-        $query->where('processes.especie', 'like', '%' . $validated['especie'] . '%');
-    }
+        $mapaProducciones = $this->obtenerProduccionesFiltradas($validated);
+        $idsProduccion = array_keys($mapaProducciones);
 
-    if (!empty($validated['desde'])) {
-        $query->where('processes.fecha', '>=', $validated['desde']);
-    }
+        $query = FolioDeduction::query();
 
-    if (!empty($validated['hasta'])) {
-        $query->where('processes.fecha', '<=', $validated['hasta']);
-    }
+        if (!empty($validated['q'])) {
+            $query->where('folio', 'like', '%'.$validated['q'].'%');
+        }
 
-    if (!empty($validated['turno'])) {
-        $query->where(function ($q) use ($validated) {
-            $q->where('shifts.codigo', 'like', '%' . $validated['turno'] . '%')
-              ->orWhere('shifts.nombre', 'like', '%' . $validated['turno'] . '%');
-        });
-    }
+        if (!empty($idsProduccion)) {
+            $query->whereIn('process_id', $idsProduccion);
+        } else {
+            $query->whereRaw('1 = 0');
+        }
 
-
-        $rows = $query->orderByDesc('folio_deductions.scanned_at')->get();
+        $rows = $query->orderByDesc('scanned_at')->get();
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -144,14 +172,15 @@ public function index(Request $request)
 
         $row = 2;
         foreach ($rows as $r) {
+            $produccion = $mapaProducciones[$r->process_id] ?? null;
             $sheet->setCellValue("A{$row}", $r->folio);
             $sheet->setCellValue("B{$row}", (int) $r->quantity);
             $sheet->setCellValue("C{$row}", $r->scanned_at ? \Carbon\Carbon::parse($r->scanned_at)->format('d/m/Y H:i:s') : '');
-            $sheet->setCellValue("D{$row}", $r->especie ?? '');
-            $sheet->setCellValue("E{$row}", $r->fecha ? \Carbon\Carbon::parse($r->fecha)->format('d/m/Y') : '');
-            $sheet->setCellValue("F{$row}", $r->numproceso ?? '');
-            $sheet->setCellValue("G{$row}", $r->turno_codigo ?? '');
-            $sheet->setCellValue("H{$row}", $r->turno_nombre ?? '');
+            $sheet->setCellValue("D{$row}", $produccion['especie'] ?? '');
+            $sheet->setCellValue("E{$row}", $produccion['fecha'] ? \Carbon\Carbon::parse($produccion['fecha'])->format('d/m/Y') : '');
+            $sheet->setCellValue("F{$row}", $produccion['numero_i'] ?? '');
+            $sheet->setCellValue("G{$row}", $produccion['turno_codigo'] ?? '');
+            $sheet->setCellValue("H{$row}", $produccion['turno_nombre'] ?? '');
             $row++;
         }
 
