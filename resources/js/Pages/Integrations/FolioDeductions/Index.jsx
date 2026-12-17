@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { router, usePage } from '@inertiajs/react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Button } from '@/Components/ui/button'
@@ -13,7 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/Components/ui/table'
-
 
 const formatNumber = (value, digits = 2) =>
   Number(value || 0).toLocaleString('es-CL', { maximumFractionDigits: digits })
@@ -35,6 +34,7 @@ export default function FolioDeductionsIndex({ rows, filters, especies, turnos }
   const flash = props?.flash || {}
 
   const [form, setForm] = useState({
+    q: filters?.q || '',
     especie: filters?.especie || '',
     desde: filters?.desde || '',
     hasta: filters?.hasta || '',
@@ -76,7 +76,7 @@ export default function FolioDeductionsIndex({ rows, filters, especies, turnos }
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Folios Rebajados</h1>
         <p className="text-gray-600">
-          Listado de folios rebajados desde folio_deductions con información del proceso.
+          Listado de folios rebajados desde folio_deductions con información del proceso (PKG_G_Produccion).
         </p>
       </div>
 
@@ -94,9 +94,17 @@ export default function FolioDeductionsIndex({ rows, filters, especies, turnos }
         <CardContent>
           <form onSubmit={applyFilters} className="grid gap-4 md:grid-cols-5">
             <div className="space-y-1 md:col-span-2">
+              <Label>Folio</Label>
+              <Input
+                value={form.q}
+                onChange={(e) => setForm({ ...form, q: e.target.value })}
+                placeholder="Buscar por folio"
+              />
+            </div>
+            <div className="space-y-1">
               <Label>Especie</Label>
               <select
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none"
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-gray-900 focus:border-gray-900 outline-none"
                 value={form.especie}
                 onChange={(e) => setForm({ ...form, especie: e.target.value })}
               >
@@ -122,8 +130,10 @@ export default function FolioDeductionsIndex({ rows, filters, especies, turnos }
                 onChange={(e) => setForm({ ...form, turno: e.target.value })}
               >
                 <option value="">Todos</option>
-                {Object.entries(turnos || {}).map(([id, codigo]) => (
-                  <option key={id} value={codigo}>{codigo}</option>
+                {(turnos || []).map((t) => (
+                  <option key={t.codigo} value={t.codigo}>
+                    {t.codigo} - {t.nombre}
+                  </option>
                 ))}
               </select>
             </div>
@@ -169,8 +179,8 @@ export default function FolioDeductionsIndex({ rows, filters, especies, turnos }
                     <TableCell className="text-right">{formatNumber(row.quantity, 0)}</TableCell>
                     <TableCell>{formatDateTime(row.scanned_at)}</TableCell>
                     <TableCell>{row.especie || '—'}</TableCell>
-                    <TableCell>{formatDate(row.fecha)}</TableCell>
-                    <TableCell>{row.numproceso || '—'}</TableCell>
+                    <TableCell>{formatDate(row.fecha_proceso)}</TableCell>
+                    <TableCell>{row.numero_i || '—'}</TableCell>
                     <TableCell>{row.turno_codigo || '—'}</TableCell>
                   </TableRow>
                 ))}
