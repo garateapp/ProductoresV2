@@ -193,7 +193,11 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
     turno.lineas.flatMap((linea) =>
       linea.procesos ?? []
     )
-  ).find((p) => p.porcentaje_avance !== null && Number(p.porcentaje_avance) > 0)
+  ).find((p) => {
+    const tieneAvance = p.porcentaje_avance !== null && Number(p.porcentaje_avance) > 0
+    const tieneFilasProcesando = (p.filas || []).some((f) => f.procesando || f.estado === 'En proceso')
+    return tieneAvance || tieneFilasProcesando
+  })
 
   // Recolectar lotes del proceso activo y lotes pendientes
   const lotesActivo = []
@@ -202,7 +206,8 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
   grupos.forEach((turno) => {
     turno.lineas.forEach((linea) => {
       linea.procesos.forEach((proceso) => {
-        const esActivo = proceso.porcentaje_avance !== null && Number(proceso.porcentaje_avance) > 0
+        const esActivo = (proceso.porcentaje_avance !== null && Number(proceso.porcentaje_avance) > 0)
+          || (proceso.filas || []).some((f) => f.procesando || f.estado === 'En proceso')
         proceso.filas.forEach((fila) => {
           if (esActivo) {
             lotesActivo.push({ ...fila, _turno: turno.turno, _linea: linea.linea, _proceso: proceso.proceso, _especie: proceso.especie })

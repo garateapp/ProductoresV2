@@ -352,6 +352,7 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                       </div>
                       <div className="text-right text-sm font-bold text-emerald-700">
                         {formatNumber(avance.porcentaje_avance, 1)}%
+                        {avance.fuente === 'folios' && <span className="text-[10px] ml-1 text-emerald-500">(folios)</span>}
                       </div>
                     </div>
                     <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-emerald-100">

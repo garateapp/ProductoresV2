@@ -39,7 +39,7 @@ class MobilePlanningService
             ->unique()
             ->values()
             ->all();
-        $enCurso = collect($avances)
+        $enCursoUnitec = collect($avances)
             ->reject(fn (array $avance, $numero) => in_array((string) $numero, $numerosLocales, true))
             ->map(fn (array $avance): array => [
                 'numero_proceso' => (string) ($avance['numero_proceso'] ?? ''),
@@ -47,9 +47,31 @@ class MobilePlanningService
                 'porcentaje_avance' => (float) ($avance['porcentaje_avance'] ?? 0),
                 'kilos_planificados' => (float) ($avance['kilos_planificados'] ?? 0),
                 'kilos_vaciados' => (float) ($avance['kilos_vaciados'] ?? 0),
+                'fuente' => 'unitec',
             ])
             ->values()
             ->all();
+
+        // Procesos con folios rebajados (folio_deductions) en estado "En proceso" que no están en Unitec
+        $enCursoFolios = [];
+        foreach ($numerosLocales as $numeroLocal) {
+            if (in_array($numeroLocal, array_column($enCursoUnitec, 'numero_proceso'), true)) {
+                continue;
+            }
+            $folioProgreso = $this->folioProgreso($numeroLocal);
+            if ($folioProgreso['estado'] === 'En proceso') {
+                $enCursoFolios[] = [
+                    'numero_proceso' => $numeroLocal,
+                    'inicio' => '',
+                    'porcentaje_avance' => (float) $folioProgreso['porcentaje_avance'],
+                    'kilos_planificados' => (float) $folioProgreso['kilos_planificados'],
+                    'kilos_vaciados' => (float) $folioProgreso['kilos_vaciados'],
+                    'fuente' => 'folios',
+                ];
+            }
+        }
+
+        $enCurso = array_merge($enCursoUnitec, $enCursoFolios);
         $planificados = $this->plannedRows($fecha, $variedades, $lineas, $turnos, $exportadoras);
         $plannedNgs = $planificados
             ->pluck('n_g_recepcion')
@@ -235,11 +257,6 @@ class MobilePlanningService
             return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'kilos_procesados' => 0.0, 'estado' => 'Planificado'];
         }
 
-        $process = PackingProcess::where('numproceso', $numproceso)->first();
-        if (! $process) {
-            return ['porcentaje_avance' => null, 'kilos_vaciados' => 0, 'kilos_planificados' => 0, 'kilos_procesados' => 0.0, 'estado' => 'Planificado'];
-        }
-
         // FolioDeduction.process_id guarda el id de SQL Server (PKG_G_Produccion.id), no el id local de Laravel.
         $produccion = DB::connection('sqlsrv')
             ->table('PKG_G_Produccion')
@@ -261,7 +278,8 @@ class MobilePlanningService
             ? FolioDeduction::where('process_id', $sqlsrvProductionId)->count()
             : 0;
 
-        $planificados = (int) PackingProcessLot::where('process_id', $process->id)->sum('cantidad_bins');
+        // Bins planificados desde lotes locales sin requerir PackingProcess existente
+        $planificados = (int) PackingProcessLot::where('numproceso', $numproceso)->sum('cantidad_bins');
 
         $porcentaje = $planificados > 0 ? round(($descontados / $planificados) * 100, 1) : 0;
         if ($descontados === 0) {
