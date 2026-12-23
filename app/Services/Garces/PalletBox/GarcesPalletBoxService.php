@@ -361,6 +361,9 @@ class GarcesPalletBoxService
             case 12:
                 $isExport=1;
                 break;
+            case 3:
+                $isExport=1;
+                break;
             default:
                 $isExport=2;
                 break;
