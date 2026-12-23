@@ -13,6 +13,47 @@ use Illuminate\Support\Facades\Log;
 
 class FolioDeductionController extends Controller
 {
+    /**
+     * Endpoint público para consumo desde Excel (Power Query).
+     * GET /api/folios-rebajados
+     */
+    public function publicIndex(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'folio' => ['nullable', 'string', 'max:100'],
+            'process_id' => ['nullable', 'integer'],
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $query = FolioDeduction::query()->orderByDesc('scanned_at');
+
+        if (! empty($validated['folio'])) {
+            $query->where('folio', 'like', '%'.$validated['folio'].'%');
+        }
+        if (! empty($validated['process_id'])) {
+            $query->where('process_id', $validated['process_id']);
+        }
+        if (! empty($validated['desde'])) {
+            $query->whereDate('scanned_at', '>=', $validated['desde']);
+        }
+        if (! empty($validated['hasta'])) {
+            $query->whereDate('scanned_at', '<=', $validated['hasta']);
+        }
+
+        $rows = $query->get(['id', 'process_id', 'folio', 'user_id', 'quantity', 'scanned_at'])
+            ->map(fn (FolioDeduction $fd) => [
+                'id' => $fd->id,
+                'folio' => $fd->folio,
+                'cantidad' => (int) $fd->quantity,
+                'fecha_escaneo' => $fd->scanned_at?->format('Y-m-d H:i:s'),
+                'process_id' => $fd->process_id,
+                'user_id' => $fd->user_id,
+            ]);
+
+        return response()->json($rows);
+    }
+
     public function deduct(Request $request): JsonResponse
     {
         $validated = $request->validate([

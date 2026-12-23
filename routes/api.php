@@ -19,6 +19,9 @@ Route::prefix('v1')->group(function () {
     });
 });
 
+Route::get('/folios-rebajados', [FolioDeductionController::class, 'publicIndex'])
+    ->name('api.folios-rebajados');
+
 Route::post('/mobile/login', [MobileAuthController::class, 'login'])->name('api.mobile.login');
 Route::post('/folio/login', [MobileAuthController::class, 'folioLogin'])->name('api.folio.login');
 
