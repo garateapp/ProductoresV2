@@ -29,6 +29,16 @@ function formatInicio(value) {
   return match ? `${match[1]} ${match[2]}` : text
 }
 
+function listValues(values, fallback) {
+  if (Array.isArray(values) && values.length > 0) {
+    return values.map((value) => String(value ?? '').trim()).filter(Boolean)
+  }
+  return String(fallback || '')
+    .split('·')
+    .map((value) => value.trim())
+    .filter(Boolean)
+}
+
 function groupVelocidadPorLinea(rows) {
   const lines = new Map()
 
@@ -518,32 +528,60 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                   </div>
                                 </>
                               ) : null}
-                              {proceso.destino || proceso.embalaje ? (
-                                <div className="mb-2 mt-3 rounded-lg border border-gray-200 bg-gray-50 p-2">
-                                  <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
-                                    <span>Embalaje / Destino</span>
-                                    {proceso.instructivo_version_cambiado ? (
-                                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
-                                        Nueva versión v{proceso.instructivo_version || ''}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-2 text-xs">
-                                    <div className="rounded bg-white border border-gray-300 px-2 py-1">
-                                      <div className="text-gray-500">Embalaje</div>
-                                      <div className="font-semibold text-gray-900">
-                                        {proceso.embalajes?.length ? proceso.embalajes.join(' · ') : (proceso.embalaje || '—')}
+                              {(() => {
+                                const destinos = listValues(proceso.destinos, proceso.destino)
+                                const embalajes = listValues(proceso.embalajes, proceso.embalaje)
+                                const detalle = Array.isArray(proceso.embalajes_detalle) ? proceso.embalajes_detalle : []
+
+                                if (destinos.length === 0 && embalajes.length === 0) return null
+
+                                return (
+                                  <div className="mb-2 mt-3 rounded-lg border border-gray-200 bg-gray-50 p-2">
+                                    <div className="flex justify-between mb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                                      <span>Destinos y embalajes del instructivo</span>
+                                      {proceso.instructivo_version_cambiado ? (
+                                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                                          v{proceso.instructivo_version || ''}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-2 text-xs">
+                                      <div className="rounded bg-white border border-gray-300 px-2 py-1">
+                                        <div className="text-gray-500">Destinos</div>
+                                        {destinos.length > 0 ? (
+                                          <div className="mt-1 flex flex-wrap gap-1">
+                                            {destinos.map((destino) => (
+                                              <span key={destino} className="rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 font-semibold text-gray-900">
+                                                {destino}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <div className="font-semibold text-gray-900">—</div>
+                                        )}
+                                      </div>
+                                      <div className="rounded bg-white border border-gray-300 px-2 py-1">
+                                        <div className="text-gray-500">Embalajes</div>
+                                        {embalajes.length > 0 ? (
+                                          <ul className="mt-1 space-y-1">
+                                            {embalajes.map((embalaje) => {
+                                              const descripcion = detalle.find((item) => String(item?.c_item) === String(embalaje))?.descripcion || ''
+                                              return (
+                                                <li key={embalaje}>
+                                                  <span className="font-semibold text-gray-900">{embalaje}</span>
+                                                  {descripcion ? <span className="text-gray-600"> · {descripcion}</span> : null}
+                                                </li>
+                                              )
+                                            })}
+                                          </ul>
+                                        ) : (
+                                          <div className="font-semibold text-gray-900">—</div>
+                                        )}
                                       </div>
                                     </div>
-                                    <div className="rounded bg-white border border-gray-300 px-2 py-1">
-                                      <div className="text-gray-500">Destino</div>
-                                      <div className="font-semibold text-gray-900">
-                                        {proceso.destinos?.length ? proceso.destinos.join(' · ') : (proceso.destino || '—')}
-                                      </div>
-                                    </div>
                                   </div>
-                                </div>
-                              ) : null}
+                                )
+                              })()}
                               <div className="space-y-2">
                                 {proceso.filas.map((fila) => (
                                   <LotCard key={String(fila.clave)} fila={fila} />

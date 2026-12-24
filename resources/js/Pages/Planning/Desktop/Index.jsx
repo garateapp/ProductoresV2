@@ -191,13 +191,34 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
   // Proceso activo: primero con porcentaje > 0 o en proceso
   const procesoActivo = grupos.flatMap((turno) =>
     turno.lineas.flatMap((linea) =>
-      linea.procesos ?? []
+      (linea.procesos ?? []).map((proceso) => ({
+        ...proceso,
+        _turno: turno.turno,
+        _linea: linea.linea,
+      }))
     )
   ).find((p) => {
     const tieneAvance = p.porcentaje_avance !== null && Number(p.porcentaje_avance) > 0
     const tieneFilasProcesando = (p.filas || []).some((f) => f.procesando || f.estado === 'En proceso')
     return tieneAvance || tieneFilasProcesando
   })
+
+  const splitList = (value) => String(value || '')
+    .split('·')
+    .map((item) => item.trim())
+    .filter(Boolean)
+
+  const destinosActivo = (procesoActivo?.destinos?.length
+    ? procesoActivo.destinos
+    : splitList(procesoActivo?.destino)
+  ).filter(Boolean)
+  const embalajesActivo = (procesoActivo?.embalajes?.length
+    ? procesoActivo.embalajes
+    : splitList(procesoActivo?.embalaje)
+  ).filter(Boolean)
+  const descripcionEmbalaje = new Map(
+    (procesoActivo?.embalajes_detalle || []).map((item) => [String(item.c_item), String(item.descripcion || '')])
+  )
 
   // Recolectar lotes del proceso activo y lotes pendientes
   const lotesActivo = []
@@ -357,6 +378,50 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
                     })}
                   </div>
                 </div>
+                </div>
+                <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3">
+                  <div className="flex justify-between items-center mb-2 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                    <span>Destinos y embalajes del instructivo</span>
+                    {procesoActivo.instructivo_version_cambiado && procesoActivo.instructivo_version ? (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                        v{procesoActivo.instructivo_version}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <div className="mb-1 text-[10px] font-semibold uppercase text-gray-500">Destinos</div>
+                      {destinosActivo.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {destinosActivo.map((destino) => (
+                            <span key={destino} className="rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 font-semibold text-gray-900">
+                              {destino}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-gray-500">—</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="mb-1 text-[10px] font-semibold uppercase text-gray-500">Embalajes</div>
+                      {embalajesActivo.length > 0 ? (
+                        <ul className="space-y-1">
+                          {embalajesActivo.map((embalaje) => {
+                            const descripcion = descripcionEmbalaje.get(String(embalaje))
+                            return (
+                              <li key={embalaje} className="rounded border border-gray-200 bg-gray-50 px-2 py-1">
+                                <span className="font-semibold text-gray-900">{embalaje}</span>
+                                {descripcion ? <span className="text-gray-600"> · {descripcion}</span> : null}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      ) : (
+                        <div className="text-gray-500">—</div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </section>
             ) : (

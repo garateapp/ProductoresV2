@@ -9,6 +9,7 @@ use App\Models\PackingProcessLot;
 use App\Models\PlanningInstructionVersion;
 use App\Models\Shift;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Collection;
 
 class MobilePlanningService
@@ -302,16 +303,62 @@ class MobilePlanningService
     private function publishedPackagingByLine(string $fecha, array $turnoIds): array
     {
         $out = [];
-        if (empty($turnoIds)) {
+        if (! Schema::hasTable('planning_instruction_versions')) {
             return $out;
         }
 
-        $rows = PlanningInstructionVersion::query()
+        $query = PlanningInstructionVersion::query()
             ->whereDate('fecha', $fecha)
-            ->where('publicada', true)
-            ->whereIn('shift_id', $turnoIds)
+            ->where('publicada', true);
+
+        if (! empty($turnoIds)) {
+            $query->whereIn('shift_id', $turnoIds);
+        }
+
+        $rows = $query
             ->get()
             ->groupBy('packing_line_id');
+
+        $summarize = function (array $packSummaries): array {
+            $destinos = [];
+            $embalajes = [];
+            $detalle = [];
+
+            foreach ($packSummaries as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $destino = trim((string) ($row['destino'] ?? ''));
+                if ($destino !== '') {
+                    $destinos[$destino] = $destino;
+                }
+                $code = trim((string) ($row['c_item'] ?? ''));
+                if ($code !== '') {
+                    $embalajes[$code] = $code;
+                    $desc = trim((string) ($row['desc_embalaje'] ?? $row['n_item'] ?? ''));
+                    if ($desc === '-') {
+                        $desc = '';
+                    }
+                    if (! isset($detalle[$code]) || ($detalle[$code] === '' && $desc !== '')) {
+                        $detalle[$code] = $desc;
+                    }
+                }
+            }
+
+            $embalajesDetalle = [];
+            foreach (array_keys($embalajes) as $code) {
+                $embalajesDetalle[] = [
+                    'c_item' => (string) $code,
+                    'descripcion' => (string) ($detalle[$code] ?? ''),
+                ];
+            }
+
+            return [
+                'destinos' => array_values($destinos),
+                'embalajes' => array_values($embalajes),
+                'embalajes_detalle' => $embalajesDetalle,
+            ];
+        };
 
         foreach ($rows as $lineId => $versions) {
             $latest = $versions->sortByDesc('version')->first();
@@ -320,19 +367,37 @@ class MobilePlanningService
             }
 
             $sheets = is_array($latest->sheets) ? $latest->sheets : [];
-            $packSummaries = [];
+            $linePackSummaries = [];
+            $packByProcess = [];
             foreach ($sheets as $sheet) {
-                if (isset($sheet['packagingSummary']) && is_array($sheet['packagingSummary'])) {
-                    $packSummaries = array_merge($packSummaries, $sheet['packagingSummary']);
+                if (! is_array($sheet)) {
+                    continue;
+                }
+                $packRows = isset($sheet['packagingSummary']) && is_array($sheet['packagingSummary'])
+                    ? $sheet['packagingSummary']
+                    : [];
+                $linePackSummaries = array_merge($linePackSummaries, $packRows);
+
+                $processNumbers = collect($sheet['lots'] ?? [])
+                    ->map(fn ($lot) => trim((string) ($lot['numproceso'] ?? '')))
+                    ->filter(fn ($num) => $num !== '')
+                    ->unique()
+                    ->values()
+                    ->all();
+                foreach ($processNumbers as $numproceso) {
+                    $packByProcess[$numproceso] = array_merge($packByProcess[$numproceso] ?? [], $packRows);
                 }
             }
 
-            $destinos = array_unique(array_filter(array_map(fn ($p) => trim((string) ($p['destino'] ?? '')), $packSummaries)));
-            $embalajes = array_unique(array_filter(array_map(fn ($p) => trim((string) ($p['c_item'] ?? '')), $packSummaries)));
+            $summary = $summarize($linePackSummaries);
+            $porProceso = [];
+            foreach ($packByProcess as $numproceso => $packRows) {
+                $porProceso[(string) $numproceso] = $summarize($packRows);
+            }
 
             $out[(int) $lineId] = [
-                'destinos' => array_values($destinos),
-                'embalajes' => array_values($embalajes),
+                ...$summary,
+                'por_proceso' => $porProceso,
                 'version' => (int) ($latest->version ?? 0),
                 'publicada_en' => $latest->publicada_en?->toDateTimeString(),
                 'publicada_por_name' => $latest->publicador?->name ?? null,
@@ -449,11 +514,20 @@ class MobilePlanningService
                             $destino = $filaPlanned['destino'] ?? '';
                             $embalaje = $filaPlanned['embalaje'] ?? null;
                             $instructivoVersionCambiado = (bool) ($filaPlanned['instructivo_version_cambiado'] ?? false);
+                            $packFallback = [
+                                'destinos' => $procesoRows->pluck('destino')->filter(fn ($v) => trim((string) $v) !== '')->map(fn ($v) => trim((string) $v))->unique()->values()->all(),
+                                'embalajes' => $procesoRows->pluck('embalaje')->filter(fn ($v) => trim((string) $v) !== '')->map(fn ($v) => trim((string) $v))->unique()->values()->all(),
+                                'embalajes_detalle' => [],
+                            ];
 
                             // Aplicar publicación solo a procesos planificados reales
                             $aplicaPublished = $published !== null && $proceso !== 'Sin proceso';
-                            $destinos = $aplicaPublished ? ($published['destinos'] ?? []) : [];
-                            $embalajes = $aplicaPublished ? ($published['embalajes'] ?? []) : [];
+                            $publishedProcess = $aplicaPublished
+                                ? ($published['por_proceso'][$proceso] ?? $published)
+                                : null;
+                            $destinos = $publishedProcess['destinos'] ?? $packFallback['destinos'];
+                            $embalajes = $publishedProcess['embalajes'] ?? $packFallback['embalajes'];
+                            $embalajesDetalle = $publishedProcess['embalajes_detalle'] ?? [];
                             $version = $aplicaPublished ? (int) ($published['version'] ?? 0) : 0;
 
                             if ($aplicaPublished) {
@@ -466,6 +540,11 @@ class MobilePlanningService
                                 if ($version > 0) {
                                     $instructivoVersionCambiado = true;
                                 }
+                            } elseif ($destinos !== []) {
+                                $destino = implode(' · ', $destinos);
+                            }
+                            if (! $aplicaPublished && $embalajes !== []) {
+                                $embalaje = implode(' · ', $embalajes);
                             }
 
                             return [
@@ -478,6 +557,7 @@ class MobilePlanningService
                                 'embalaje' => $embalaje,
                                 'destinos' => $destinos,
                                 'embalajes' => $embalajes,
+                                'embalajes_detalle' => $embalajesDetalle,
                                 'instructivo_version' => $version,
                                 'instructivo_version_cambiado' => $instructivoVersionCambiado,
                                 'porcentaje_avance' => $porcentaje,
