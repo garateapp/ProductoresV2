@@ -219,6 +219,14 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
   const descripcionEmbalaje = new Map(
     (procesoActivo?.embalajes_detalle || []).map((item) => [String(item.c_item), String(item.descripcion || '')])
   )
+  const embalajesDetalleActivo = Array.isArray(procesoActivo?.embalajes_detalle) && procesoActivo.embalajes_detalle.length > 0
+    ? procesoActivo.embalajes_detalle
+    : embalajesActivo.map((embalaje) => ({
+      key: String(embalaje),
+      destino: '',
+      c_item: String(embalaje),
+      descripcion: descripcionEmbalaje.get(String(embalaje)) || '',
+    }))
 
   // Recolectar lotes del proceso activo y lotes pendientes
   const lotesActivo = []
@@ -405,17 +413,19 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
                     </div>
                     <div>
                       <div className="mb-1 text-[10px] font-semibold uppercase text-gray-500">Embalajes</div>
-                      {embalajesActivo.length > 0 ? (
+                      {embalajesDetalleActivo.length > 0 ? (
                         <ul className="space-y-1">
-                          {embalajesActivo.map((embalaje) => {
-                            const descripcion = descripcionEmbalaje.get(String(embalaje))
-                            return (
-                              <li key={embalaje} className="rounded border border-gray-200 bg-gray-50 px-2 py-1">
-                                <span className="font-semibold text-gray-900">{embalaje}</span>
-                                {descripcion ? <span className="text-gray-600"> · {descripcion}</span> : null}
-                              </li>
-                            )
-                          })}
+                          {embalajesDetalleActivo.map((item, index) => (
+                            <li key={`${item.key || item.c_item}-${item.destino || ''}-${index}`} className="rounded border border-gray-200 bg-gray-50 px-2 py-1">
+                              {item.destino ? (
+                                <span className="mr-1 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold text-gray-700">
+                                  {item.destino}
+                                </span>
+                              ) : null}
+                              <span className="font-semibold text-gray-900">{item.c_item || '—'}</span>
+                              {item.descripcion ? <span className="text-gray-600"> · {item.descripcion}</span> : null}
+                            </li>
+                          ))}
                         </ul>
                       ) : (
                         <div className="text-gray-500">—</div>

@@ -308,8 +308,7 @@ class MobilePlanningService
         }
 
         $query = PlanningInstructionVersion::query()
-            ->whereDate('fecha', $fecha)
-            ->where('publicada', true);
+            ->whereDate('fecha', $fecha);
 
         if (! empty($turnoIds)) {
             $query->whereIn('shift_id', $turnoIds);
@@ -322,7 +321,7 @@ class MobilePlanningService
         $summarize = function (array $packSummaries): array {
             $destinos = [];
             $embalajes = [];
-            $detalle = [];
+            $embalajesDetalle = [];
 
             foreach ($packSummaries as $row) {
                 if (! is_array($row)) {
@@ -333,23 +332,24 @@ class MobilePlanningService
                     $destinos[$destino] = $destino;
                 }
                 $code = trim((string) ($row['c_item'] ?? ''));
+                $desc = trim((string) ($row['desc_embalaje'] ?? $row['n_item'] ?? ''));
+                if ($desc === '-') {
+                    $desc = '';
+                }
                 if ($code !== '') {
                     $embalajes[$code] = $code;
-                    $desc = trim((string) ($row['desc_embalaje'] ?? $row['n_item'] ?? ''));
-                    if ($desc === '-') {
-                        $desc = '';
-                    }
-                    if (! isset($detalle[$code]) || ($detalle[$code] === '' && $desc !== '')) {
-                        $detalle[$code] = $desc;
-                    }
                 }
-            }
-
-            $embalajesDetalle = [];
-            foreach (array_keys($embalajes) as $code) {
+                if ($code === '' && $destino === '') {
+                    continue;
+                }
                 $embalajesDetalle[] = [
-                    'c_item' => (string) $code,
-                    'descripcion' => (string) ($detalle[$code] ?? ''),
+                    'key' => (string) ($row['key'] ?? ''),
+                    'destino' => $destino,
+                    'c_item' => $code,
+                    'descripcion' => $desc,
+                    'etiqueta' => trim((string) ($row['etiqueta'] ?? '')),
+                    'pedido' => trim((string) ($row['pedido'] ?? '')),
+                    'calibres' => trim((string) ($row['calibres'] ?? '')),
                 ];
             }
 
@@ -361,7 +361,11 @@ class MobilePlanningService
         };
 
         foreach ($rows as $lineId => $versions) {
-            $latest = $versions->sortByDesc('version')->first();
+            $latest = $versions
+                ->filter(fn ($version) => (bool) ($version->publicada ?? false))
+                ->sortByDesc('version')
+                ->first()
+                ?: $versions->sortByDesc('version')->first();
             if (! $latest) {
                 continue;
             }

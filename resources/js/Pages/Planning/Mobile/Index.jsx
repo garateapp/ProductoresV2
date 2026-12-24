@@ -532,8 +532,11 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                 const destinos = listValues(proceso.destinos, proceso.destino)
                                 const embalajes = listValues(proceso.embalajes, proceso.embalaje)
                                 const detalle = Array.isArray(proceso.embalajes_detalle) ? proceso.embalajes_detalle : []
+                                const embalajesDetalle = detalle.length > 0
+                                  ? detalle
+                                  : embalajes.map((embalaje) => ({ key: String(embalaje), destino: '', c_item: String(embalaje), descripcion: '' }))
 
-                                if (destinos.length === 0 && embalajes.length === 0) return null
+                                if (destinos.length === 0 && embalajesDetalle.length === 0) return null
 
                                 return (
                                   <div className="mb-2 mt-3 rounded-lg border border-gray-200 bg-gray-50 p-2">
@@ -562,17 +565,19 @@ export default function MobilePlanningIndex({ filters = {}, options = {}, enCurs
                                       </div>
                                       <div className="rounded bg-white border border-gray-300 px-2 py-1">
                                         <div className="text-gray-500">Embalajes</div>
-                                        {embalajes.length > 0 ? (
+                                        {embalajesDetalle.length > 0 ? (
                                           <ul className="mt-1 space-y-1">
-                                            {embalajes.map((embalaje) => {
-                                              const descripcion = detalle.find((item) => String(item?.c_item) === String(embalaje))?.descripcion || ''
-                                              return (
-                                                <li key={embalaje}>
-                                                  <span className="font-semibold text-gray-900">{embalaje}</span>
-                                                  {descripcion ? <span className="text-gray-600"> · {descripcion}</span> : null}
-                                                </li>
-                                              )
-                                            })}
+                                            {embalajesDetalle.map((item, index) => (
+                                              <li key={`${item.key || item.c_item}-${item.destino || ''}-${index}`}>
+                                                {item.destino ? (
+                                                  <span className="mr-1 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold text-gray-700">
+                                                    {item.destino}
+                                                  </span>
+                                                ) : null}
+                                                <span className="font-semibold text-gray-900">{item.c_item || '—'}</span>
+                                                {item.descripcion ? <span className="text-gray-600"> · {item.descripcion}</span> : null}
+                                              </li>
+                                            ))}
                                           </ul>
                                         ) : (
                                           <div className="font-semibold text-gray-900">—</div>
