@@ -208,10 +208,6 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
     .map((item) => item.trim())
     .filter(Boolean)
 
-  const destinosActivo = (procesoActivo?.destinos?.length
-    ? procesoActivo.destinos
-    : splitList(procesoActivo?.destino)
-  ).filter(Boolean)
   const embalajesActivo = (procesoActivo?.embalajes?.length
     ? procesoActivo.embalajes
     : splitList(procesoActivo?.embalaje)
@@ -226,7 +222,30 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
       destino: '',
       c_item: String(embalaje),
       descripcion: descripcionEmbalaje.get(String(embalaje)) || '',
+      pedido: '',
+      calibres: '',
+      indications: '',
     }))
+
+  // key: "PAIS|C_ITEM|ESPECIE" (o key nueva); se usa como identidad país/embalaje.
+  const embalajesPorDestino = (() => {
+    const groups = new Map()
+    embalajesDetalleActivo.forEach((item, index) => {
+      const parts = String(item.key || '').split('|')
+      const keyDestino = parts.length >= 2 ? String(parts[0] || '').trim() : ''
+      const keyEmbalaje = parts.length >= 2 ? String(parts[1] || '').trim() : ''
+      const destino = String(item.destino || keyDestino || 'Sin destino').trim() || 'Sin destino'
+      const embalaje = {
+        ...item,
+        pairKey: `${destino}|${item.c_item || keyEmbalaje || 'sin-embalaje'}|${index}`,
+        destino,
+        c_item: String(item.c_item || keyEmbalaje || '').trim(),
+      }
+      if (!groups.has(destino)) groups.set(destino, [])
+      groups.get(destino).push(embalaje)
+    })
+    return Array.from(groups.entries()).map(([destino, embalajes]) => ({ destino, embalajes }))
+  })()
 
   // Recolectar lotes del proceso activo y lotes pendientes
   const lotesActivo = []
@@ -396,42 +415,48 @@ export default function DesktopPlanningIndex({ filters = {}, options = {}, enCur
                       </span>
                     ) : null}
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <div className="mb-1 text-[10px] font-semibold uppercase text-gray-500">Destinos</div>
-                      {destinosActivo.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {destinosActivo.map((destino) => (
-                            <span key={destino} className="rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 font-semibold text-gray-900">
+                  {embalajesPorDestino.length > 0 ? (
+                    <div className="space-y-2 text-xs">
+                      {embalajesPorDestino.map(({ destino, embalajes }) => (
+                        <div key={destino} className="rounded-lg border border-gray-300 bg-gray-50 p-2">
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <span className="rounded-full border border-gray-300 bg-white px-2 py-0.5 text-[11px] font-bold text-gray-900">
                               {destino}
                             </span>
-                          ))}
+                            <span className="text-[10px] text-gray-500">
+                              {embalajes.length} embalaje{embalajes.length === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          <ul className="space-y-1.5">
+                            {embalajes.map((item) => (
+                              <li key={item.pairKey} className="rounded border border-gray-200 bg-white p-2">
+                                <div className="font-semibold text-gray-900">
+                                  {item.c_item || '—'}
+                                  {item.descripcion ? <span className="font-normal text-gray-600"> · {item.descripcion}</span> : null}
+                                </div>
+                                <div className="mt-1 grid grid-cols-1 md:grid-cols-3 gap-1 text-[10px] text-gray-600">
+                                  <div>
+                                    <span className="font-semibold uppercase text-gray-500">Pedido:</span>{' '}
+                                    <span className="text-gray-800">{item.pedido || '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="font-semibold uppercase text-gray-500">Calibres:</span>{' '}
+                                    <span className="text-gray-800">{item.calibres || '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="font-semibold uppercase text-gray-500">Indications:</span>{' '}
+                                    <span className="whitespace-pre-line text-gray-800">{item.indications || '—'}</span>
+                                  </div>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
-                      ) : (
-                        <div className="text-gray-500">—</div>
-                      )}
+                      ))}
                     </div>
-                    <div>
-                      <div className="mb-1 text-[10px] font-semibold uppercase text-gray-500">Embalajes</div>
-                      {embalajesDetalleActivo.length > 0 ? (
-                        <ul className="space-y-1">
-                          {embalajesDetalleActivo.map((item, index) => (
-                            <li key={`${item.key || item.c_item}-${item.destino || ''}-${index}`} className="rounded border border-gray-200 bg-gray-50 px-2 py-1">
-                              {item.destino ? (
-                                <span className="mr-1 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold text-gray-700">
-                                  {item.destino}
-                                </span>
-                              ) : null}
-                              <span className="font-semibold text-gray-900">{item.c_item || '—'}</span>
-                              {item.descripcion ? <span className="text-gray-600"> · {item.descripcion}</span> : null}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <div className="text-gray-500">—</div>
-                      )}
-                    </div>
-                  </div>
+                  ) : (
+                    <div className="text-xs text-gray-500">—</div>
+                  )}
                 </div>
               </section>
             ) : (

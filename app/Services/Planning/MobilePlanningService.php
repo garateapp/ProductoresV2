@@ -350,6 +350,7 @@ class MobilePlanningService
                     'etiqueta' => trim((string) ($row['etiqueta'] ?? '')),
                     'pedido' => trim((string) ($row['pedido'] ?? '')),
                     'calibres' => trim((string) ($row['calibres'] ?? '')),
+                    'indications' => trim((string) ($row['indications'] ?? '')),
                 ];
             }
 
