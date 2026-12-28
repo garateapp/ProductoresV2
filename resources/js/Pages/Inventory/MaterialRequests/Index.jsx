@@ -122,7 +122,7 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
 
     const itemsHtml = request.items.map((item) =>
       `<tr>
-        <td style="padding:6px 10px;border:1px solid #ccc">${item.material.codigo} · ${item.material.nombre}</td>
+        <td style="padding:6px 10px;border:1px solid #ccc">${item.material ? `${item.material.codigo} · ${item.material.nombre}` : '—'}</td>
         <td style="padding:6px 10px;border:1px solid #ccc;text-align:right">${Number(item.cantidad_solicitada).toLocaleString('es-CL', { maximumFractionDigits: 4 })}</td>
         <td style="padding:6px 10px;border:1px solid #ccc;text-align:right">${item.stock_actual !== undefined ? Number(item.stock_actual).toLocaleString('es-CL', { maximumFractionDigits: 4 }) : '—'}</td>
         <td style="padding:6px 10px;border:1px solid #ccc;text-align:right">${item.notas || '-'}</td>
@@ -226,7 +226,7 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
   }
 
   const canApprove = (request) => {
-    return userAssignedLocationIds.includes(request.origin_location_id)
+    return request.origin_location_id != null && userAssignedLocationIds.includes(request.origin_location_id)
   }
 
   const getStatusBadge = (status) => {
@@ -342,9 +342,9 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
                     <TableRow key={request.id}>
                       <TableCell className="font-mono">{request.codigo}</TableCell>
                       <TableCell>{new Date(request.fecha_solicitud).toLocaleDateString()}</TableCell>
-                      <TableCell>{request.creator.name}</TableCell>
-                      <TableCell>{request.origin_location.nombre}</TableCell>
-                      <TableCell>{request.destination_location.nombre}</TableCell>
+                      <TableCell>{request.creator?.name || '—'}</TableCell>
+                      <TableCell>{request.origin_location?.nombre || '—'}</TableCell>
+                      <TableCell>{request.destination_location?.nombre || '—'}</TableCell>
                       <TableCell>{getStatusBadge(request.estado)}</TableCell>
                       <TableCell className="text-right space-x-2">
                         {request.estado === 'pendiente' && canApprove(request) && (
@@ -422,11 +422,11 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <span className="font-semibold block text-slate-500 uppercase text-xs">Ubicación Origen</span>
-                  <span className="text-lg">{selectedRequest.origin_location.nombre}</span>
+                  <span className="text-lg">{selectedRequest.origin_location?.nombre || '—'}</span>
                 </div>
                 <div>
                   <span className="font-semibold block text-slate-500 uppercase text-xs">Ubicación Destino</span>
-                  <span className="text-lg">{selectedRequest.destination_location.nombre}</span>
+                  <span className="text-lg">{selectedRequest.destination_location?.nombre || '—'}</span>
                 </div>
                 {selectedRequest.fecha_requerida && (
                   <div>
@@ -462,7 +462,7 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
                     {selectedRequest.items.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="font-medium">
-                          {item.material.codigo} · {item.material.nombre}
+                          {item.material ? `${item.material.codigo} · ${item.material.nombre}` : '—'}
                         </TableCell>
                         <TableCell className="text-right min-w-[180px]">
                           {editingItemId === item.id ? (
