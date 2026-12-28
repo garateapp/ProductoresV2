@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Exports\MaterialRequestReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryLocation;
 use App\Models\InventoryMaterial;
@@ -22,36 +23,15 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
 
 class MaterialRequestController extends Controller
 {
     public function index(Request $request): Response
     {
-        $filters = [
-            'q' => trim((string) $request->input('q', '')),
-            'estado' => (string) $request->input('estado', ''),
-            'created_by' => (string) $request->input('created_by', ''),
-            'origin_location_id' => (string) $request->input('origin_location_id', $request->input('location_id', '')),
-            'destination_location_id' => (string) $request->input('destination_location_id', ''),
-            'material_id' => (string) $request->input('material_id', ''),
-            'date_from' => (string) $request->input('date_from', ''),
-            'date_to' => (string) $request->input('date_to', ''),
-        ];
+        $filters = $this->readFilters($request);
 
-        $requests = InventoryMaterialRequest::with(['creator:id,name', 'originLocation:id,nombre', 'destinationLocation:id,nombre', 'items.material:id,codigo,nombre'])
-            ->when($filters['q'] !== '', function ($query) use ($filters): void {
-                $query->where(function ($inner) use ($filters): void {
-                    $inner->where('codigo', 'like', '%'.$filters['q'].'%')
-                        ->orWhere('observacion', 'like', '%'.$filters['q'].'%');
-                });
-            })
-            ->when($filters['estado'] !== '', fn ($query) => $query->where('estado', $filters['estado']))
-            ->when($filters['created_by'] !== '', fn ($query) => $query->where('created_by', $filters['created_by']))
-            ->when($filters['origin_location_id'] !== '', fn ($query) => $query->where('origin_location_id', $filters['origin_location_id']))
-            ->when($filters['destination_location_id'] !== '', fn ($query) => $query->where('destination_location_id', $filters['destination_location_id']))
-            ->when($filters['material_id'] !== '', fn ($query) => $query->whereHas('items', fn ($q) => $q->where('material_id', $filters['material_id'])))
-            ->when($filters['date_from'] !== '', fn ($query) => $query->whereDate('fecha_solicitud', '>=', $filters['date_from']))
-            ->when($filters['date_to'] !== '', fn ($query) => $query->whereDate('fecha_solicitud', '<=', $filters['date_to']))
+        $requests = $this->filteredQuery($filters)
             ->latest()
             ->paginate(15)
             ->withQueryString();
@@ -100,6 +80,118 @@ class MaterialRequestController extends Controller
             'statuses' => ['pendiente', 'aprobado', 'rechazado', 'completado'],
             'userAssignedLocationIds' => $request->user()->inventoryLocations()->pluck('inventory_location_id'),
         ]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $filters = $this->readFilters($request);
+
+        $requests = $this->filteredQuery($filters)
+            ->with(['creator:id,name', 'originLocation:id,nombre', 'destinationLocation:id,nombre', 'items.material:id,codigo,nombre,unit_id', 'items.material.unit:id,codigo'])
+            ->latest()
+            ->get();
+
+        $originIds = $requests->pluck('origin_location_id')->filter()->unique()->values();
+        $materialIds = $requests->flatMap(fn ($item) => $item->items->pluck('material_id'))->filter()->unique()->values();
+
+        $stockByPair = collect();
+        if ($originIds->isNotEmpty() && $materialIds->isNotEmpty()) {
+            $stockByPair = InventoryStockLocation::query()
+                ->whereIn('location_id', $originIds)
+                ->whereIn('material_id', $materialIds)
+                ->get(['location_id', 'material_id', 'stock_actual'])
+                ->mapWithKeys(fn ($stock) => [
+                    $stock->location_id.'-'.$stock->material_id => (float) $stock->stock_actual,
+                ]);
+        }
+
+        $meta = $this->reportMeta($filters);
+        $filename = 'reporte-solicitudes-materiales-'.now()->format('Ymd_His').'.xlsx';
+
+        return Excel::download(new MaterialRequestReportExport($requests, $stockByPair, $meta), $filename);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function readFilters(Request $request): array
+    {
+        return [
+            'q' => trim((string) $request->input('q', '')),
+            'estado' => (string) $request->input('estado', ''),
+            'created_by' => (string) $request->input('created_by', ''),
+            'origin_location_id' => (string) $request->input('origin_location_id', $request->input('location_id', '')),
+            'destination_location_id' => (string) $request->input('destination_location_id', ''),
+            'material_id' => (string) $request->input('material_id', ''),
+            'date_from' => (string) $request->input('date_from', ''),
+            'date_to' => (string) $request->input('date_to', ''),
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $filters
+     */
+    private function filteredQuery(array $filters)
+    {
+        return InventoryMaterialRequest::query()
+            ->when($filters['q'] !== '', function ($query) use ($filters): void {
+                $query->where(function ($inner) use ($filters): void {
+                    $inner->where('codigo', 'like', '%'.$filters['q'].'%')
+                        ->orWhere('observacion', 'like', '%'.$filters['q'].'%');
+                });
+            })
+            ->when($filters['estado'] !== '', fn ($query) => $query->where('estado', $filters['estado']))
+            ->when($filters['created_by'] !== '', fn ($query) => $query->where('created_by', $filters['created_by']))
+            ->when($filters['origin_location_id'] !== '', fn ($query) => $query->where('origin_location_id', $filters['origin_location_id']))
+            ->when($filters['destination_location_id'] !== '', fn ($query) => $query->where('destination_location_id', $filters['destination_location_id']))
+            ->when($filters['material_id'] !== '', fn ($query) => $query->whereHas('items', fn ($q) => $q->where('material_id', $filters['material_id'])))
+            ->when($filters['date_from'] !== '', fn ($query) => $query->whereDate('fecha_solicitud', '>=', $filters['date_from']))
+            ->when($filters['date_to'] !== '', fn ($query) => $query->whereDate('fecha_solicitud', '<=', $filters['date_to']));
+    }
+
+    /**
+     * @param  array<string, string>  $filters
+     * @return array<string, mixed>
+     */
+    private function reportMeta(array $filters): array
+    {
+        $userLabel = 'TODOS';
+        if ($filters['created_by'] !== '') {
+            $user = User::query()->find((int) $filters['created_by']);
+            $userLabel = $user ? $user->name : 'TODOS';
+        }
+
+        $originLabel = 'TODAS';
+        if ($filters['origin_location_id'] !== '') {
+            $location = InventoryLocation::query()->find((int) $filters['origin_location_id']);
+            $originLabel = $location ? $location->nombre : 'TODAS';
+        }
+
+        $destinationLabel = 'TODAS';
+        if ($filters['destination_location_id'] !== '') {
+            $location = InventoryLocation::query()->find((int) $filters['destination_location_id']);
+            $destinationLabel = $location ? $location->nombre : 'TODAS';
+        }
+
+        $materialLabel = 'TODOS';
+        if ($filters['material_id'] !== '') {
+            $material = InventoryMaterial::query()->find((int) $filters['material_id']);
+            $materialLabel = $material ? $material->codigo.' · '.$material->nombre : 'TODOS';
+        }
+
+        return [
+            'generated_at' => now()->format('d-m-Y H:i'),
+            'filters' => [
+                'Búsqueda' => $filters['q'] !== '' ? $filters['q'] : 'SIN FILTRO',
+                'Estado' => $filters['estado'] !== '' ? strtoupper($filters['estado']) : 'TODOS',
+                'Solicitante' => $userLabel,
+                'Origen' => $originLabel,
+                'Destino' => $destinationLabel,
+                'Material' => $materialLabel,
+                'Desde' => $filters['date_from'] !== '' ? date('d-m-Y', strtotime($filters['date_from'])) : 'SIN FILTRO',
+                'Hasta' => $filters['date_to'] !== '' ? date('d-m-Y', strtotime($filters['date_to'])) : 'SIN FILTRO',
+            ],
+        ];
     }
 
     public function create(): Response

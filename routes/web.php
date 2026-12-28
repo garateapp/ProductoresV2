@@ -478,6 +478,7 @@ Route::middleware('auth')->group(function () {
         Route::get('guide', [App\Http\Controllers\Inventory\GuideController::class, 'index'])->name('guide');
 
         // Solicitudes de Materiales
+        Route::get('material-requests/export-excel', [App\Http\Controllers\Inventory\MaterialRequestController::class, 'exportExcel'])->name('material-requests.export-excel');
         Route::resource('material-requests', App\Http\Controllers\Inventory\MaterialRequestController::class)->only(['index', 'create', 'store', 'show'])->names('material-requests');
         Route::patch('material-requests/{material_request}/status', [App\Http\Controllers\Inventory\MaterialRequestController::class, 'updateStatus'])->name('material-requests.update-status');
         Route::patch('material-requests/{material_request}/items/{item}', [App\Http\Controllers\Inventory\MaterialRequestController::class, 'updateItemQuantity'])->name('material-requests.update-item-quantity');

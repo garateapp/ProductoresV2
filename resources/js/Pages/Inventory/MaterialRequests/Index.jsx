@@ -7,7 +7,7 @@ import { Input } from '@/Components/ui/input'
 import SearchableSelect from '@/Components/SearchableSelect'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table'
 import { Badge } from '@/Components/ui/badge'
-import { Plus, Eye, CheckCircle, XCircle, ArrowRightLeft, Upload, Search, Filter, Printer, Pencil, Save, X } from 'lucide-react'
+import { Plus, Eye, CheckCircle, XCircle, ArrowRightLeft, Upload, Search, Filter, Printer, Pencil, Save, X, Download } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -47,6 +47,17 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
   const applyFilters = (e) => {
     e.preventDefault()
     router.get(route('inventory.material-requests.index'), filterData, { preserveState: true, preserveScroll: true })
+  }
+
+  const exportUrl = () => {
+    const params = new URLSearchParams()
+    Object.entries(filterData).forEach(([key, value]) => {
+      if (value !== '' && value !== null && value !== undefined) {
+        params.set(key, String(value))
+      }
+    })
+    const query = params.toString()
+    return `${route('inventory.material-requests.export-excel')}${query ? `?${query}` : ''}`
   }
 
   const handleImportCsv = (event) => {
@@ -234,6 +245,11 @@ export default function MaterialRequestIndex({ requests, filters = {}, locations
         <div className="flex justify-between items-center">
           <h2 className="font-semibold text-xl text-gray-800 leading-tight">Solicitudes de Materiales</h2>
           <div className="flex gap-2">
+            <Button variant="outline" asChild>
+              <a href={exportUrl()}>
+                <Download className="w-4 h-4 mr-2" /> Exportar Excel
+              </a>
+            </Button>
             <Button variant="outline" onClick={() => setShowImportDialog(true)}>
               <Upload className="w-4 h-4 mr-2" /> Importar Materiales
             </Button>
