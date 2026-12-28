@@ -15,21 +15,31 @@ class InventoryStockSummarySheet implements FromCollection, ShouldAutoSize, With
 {
     protected Collection $rows;
 
-    public function __construct(Collection $stocks, Collection $distributionsByPair)
-    {
+    public function __construct(
+        Collection $stocks,
+        Collection $distributionsByPair,
+        string $lot = '',
+        Collection $lotMaterialTotals = new Collection(),
+    ) {
         $flattened = collect();
 
         foreach ($stocks as $stock) {
-            $stockActual = (float) $stock->stock_actual;
-            $materialInternalTotal = (float) ($stock->material_internal_total ?? 0);
+            $dists = $distributionsByPair->get($stock->location_id.'-'.$stock->material_id, []);
+
+            if ($lot !== '') {
+                $stockActual = round((float) collect($dists)->sum('quantity'), 4);
+                $materialInternalTotal = (float) ($lotMaterialTotals[$stock->material_id] ?? 0);
+            } else {
+                $stockActual = (float) $stock->stock_actual;
+                $materialInternalTotal = (float) ($stock->material_internal_total ?? 0);
+            }
+
             $sapOnHand = (float) ($stock->material?->sap_on_hand ?? 0);
             $distributionRatio = $materialInternalTotal > 0
                 ? round(($stockActual / $materialInternalTotal) * 100, 2)
                 : 0;
 
             $status = $stockActual < 0 ? 'Negativo' : ($stockActual == 0.0 ? 'En cero' : 'Disponible');
-
-            $dists = $distributionsByPair->get($stock->location_id.'-'.$stock->material_id, []);
 
             if (empty($dists)) {
                 $flattened->push([

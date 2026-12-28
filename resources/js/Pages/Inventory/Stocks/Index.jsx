@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { Button } from '@/Components/ui/button'
@@ -45,6 +45,20 @@ export default function InventoryStocksIndex({
     stock_state: filters.stock_state || 'positive',
     per_page: filters.per_page || '20',
   })
+
+  useEffect(() => {
+    setFilterData({
+      q: filters.q || '',
+      location_id: filters.location_id || '',
+      location_type: filters.location_type || '',
+      material_id: filters.material_id || '',
+      family_id: filters.family_id || '',
+      service_id: filters.service_id || '',
+      lot: filters.lot || '',
+      stock_state: filters.stock_state || 'positive',
+      per_page: filters.per_page || '20',
+    })
+  }, [filters])
 
   const [expandedRows, setExpandedRows] = useState(new Set())
 
@@ -116,11 +130,18 @@ export default function InventoryStocksIndex({
       + (filterData.per_page !== '20' ? 1 : 0)
   }, [filterData])
 
+  const buildFilterParams = (data) => Object.fromEntries(
+    Object.entries(data)
+      .filter(([, value]) => value !== '' && value !== null && value !== undefined)
+      .map(([key, value]) => [key, String(value)])
+  )
+
   const applyFilters = (event) => {
     event.preventDefault()
-    router.get(route('inventory.stocks.index'), filterData, {
+    setExpandedRows(new Set())
+    router.get(route('inventory.stocks.index'), buildFilterParams(filterData), {
       preserveScroll: true,
-      preserveState: true,
+      preserveState: false,
     })
   }
 
@@ -139,9 +160,9 @@ export default function InventoryStocksIndex({
 
     setFilterData(resetData)
     setExpandedRows(new Set())
-    router.get(route('inventory.stocks.index'), resetData, {
+    router.get(route('inventory.stocks.index'), buildFilterParams(resetData), {
       preserveScroll: true,
-      preserveState: true,
+      preserveState: false,
     })
   }
 
@@ -307,9 +328,10 @@ export default function InventoryStocksIndex({
                 onClick={() => {
                   const nextFilters = { ...filterData, location_id: String(item.id) }
                   setFilterData(nextFilters)
-                  router.get(route('inventory.stocks.index'), nextFilters, {
+                  setExpandedRows(new Set())
+                  router.get(route('inventory.stocks.index'), buildFilterParams(nextFilters), {
                     preserveScroll: true,
-                    preserveState: true,
+                    preserveState: false,
                   })
                 }}
               >

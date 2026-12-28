@@ -22,6 +22,8 @@ class InventoryStockExport implements WithMultipleSheets, WithProperties
         Collection $distributionsByPair,
         private readonly Collection $positions,
         private readonly array $meta = [],
+        private readonly string $lot = '',
+        private readonly Collection $lotMaterialTotals = new Collection(),
     ) {
         $this->stocks = $stocks;
         $this->distributionsByPair = $distributionsByPair;
@@ -35,7 +37,7 @@ class InventoryStockExport implements WithMultipleSheets, WithProperties
     {
         return [
             self::SHEET_DETAIL => new InventoryStockDetailSheet($this->positions, $this->filtersSummary()),
-            self::SHEET_SUMMARY => new InventoryStockSummarySheet($this->stocks, $this->distributionsByPair),
+            self::SHEET_SUMMARY => new InventoryStockSummarySheet($this->stocks, $this->distributionsByPair, $this->lot, $this->lotMaterialTotals),
         ];
     }
 

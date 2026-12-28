@@ -49,33 +49,74 @@ class StockController extends Controller
         $summaryQuery = $this->buildStockQuery($filters);
         $this->applyStockStateFilter($summaryQuery, $filters['stock_state']);
 
-        $positionsCount = (clone $baseQuery)->count();
-        $positivePositions = (clone $baseQuery)->where('stock_actual', '>', 0)->count();
-        $negativePositions = (clone $baseQuery)->where('stock_actual', '<', 0)->count();
-        $stockTotal = (float) (clone $baseQuery)->sum('stock_actual');
+        $lotFilterActive = $filters['lot'] !== '';
 
-        $locationsSummary = $summaryQuery
-            ->join('inventory_locations', 'inventory_locations.id', '=', 'inventory_stock_locations.location_id')
-            ->groupBy('inventory_locations.id', 'inventory_locations.nombre', 'inventory_locations.tipo')
-            ->orderByDesc(DB::raw('SUM(inventory_stock_locations.stock_actual)'))
-            ->limit(8)
-            ->get([
-                'inventory_locations.id',
-                'inventory_locations.nombre',
-                'inventory_locations.tipo',
-                DB::raw('COUNT(*) as positions_count'),
-                DB::raw('SUM(inventory_stock_locations.stock_actual) as stock_total'),
-                DB::raw('SUM(CASE WHEN inventory_stock_locations.stock_actual < 0 THEN 1 ELSE 0 END) as negative_positions'),
-            ])
-            ->map(fn ($row) => [
-                'id' => (int) $row->id,
-                'nombre' => $row->nombre,
-                'tipo' => $row->tipo,
-                'positions_count' => (int) $row->positions_count,
-                'stock_total' => (float) $row->stock_total,
-                'negative_positions' => (int) $row->negative_positions,
-            ])
-            ->values();
+        if ($lotFilterActive) {
+            $lotPositionsQuery = $this->buildPositionDetailQuery($filters);
+            $lotPositionsQuery->setEagerLoads([]);
+
+            $lotPairsQuery = (clone $lotPositionsQuery)
+                ->select('location_id', 'material_id')
+                ->selectRaw('SUM(quantity) as pair_quantity')
+                ->groupBy('location_id', 'material_id');
+
+            $positionsCount = DB::query()->fromSub($lotPairsQuery, 'pairs')->count();
+            $positivePositions = $positionsCount;
+            $negativePositions = 0;
+            $stockTotal = (float) DB::query()->fromSub($lotPairsQuery, 'pairs')->sum('pair_quantity');
+
+            $locationsSummary = DB::query()
+                ->fromSub($lotPairsQuery, 'pairs')
+                ->join('inventory_locations', 'inventory_locations.id', '=', 'pairs.location_id')
+                ->groupBy('inventory_locations.id', 'inventory_locations.nombre', 'inventory_locations.tipo')
+                ->orderByDesc(DB::raw('SUM(pairs.pair_quantity)'))
+                ->limit(8)
+                ->get([
+                    'inventory_locations.id',
+                    'inventory_locations.nombre',
+                    'inventory_locations.tipo',
+                    DB::raw('COUNT(*) as positions_count'),
+                    DB::raw('SUM(pairs.pair_quantity) as stock_total'),
+                    DB::raw('0 as negative_positions'),
+                ])
+                ->map(fn ($row) => [
+                    'id' => (int) $row->id,
+                    'nombre' => $row->nombre,
+                    'tipo' => $row->tipo,
+                    'positions_count' => (int) $row->positions_count,
+                    'stock_total' => (float) $row->stock_total,
+                    'negative_positions' => (int) $row->negative_positions,
+                ])
+                ->values();
+        } else {
+            $positionsCount = (clone $baseQuery)->count();
+            $positivePositions = (clone $baseQuery)->where('stock_actual', '>', 0)->count();
+            $negativePositions = (clone $baseQuery)->where('stock_actual', '<', 0)->count();
+            $stockTotal = (float) (clone $baseQuery)->sum('stock_actual');
+
+            $locationsSummary = $summaryQuery
+                ->join('inventory_locations', 'inventory_locations.id', '=', 'inventory_stock_locations.location_id')
+                ->groupBy('inventory_locations.id', 'inventory_locations.nombre', 'inventory_locations.tipo')
+                ->orderByDesc(DB::raw('SUM(inventory_stock_locations.stock_actual)'))
+                ->limit(8)
+                ->get([
+                    'inventory_locations.id',
+                    'inventory_locations.nombre',
+                    'inventory_locations.tipo',
+                    DB::raw('COUNT(*) as positions_count'),
+                    DB::raw('SUM(inventory_stock_locations.stock_actual) as stock_total'),
+                    DB::raw('SUM(CASE WHEN inventory_stock_locations.stock_actual < 0 THEN 1 ELSE 0 END) as negative_positions'),
+                ])
+                ->map(fn ($row) => [
+                    'id' => (int) $row->id,
+                    'nombre' => $row->nombre,
+                    'tipo' => $row->tipo,
+                    'positions_count' => (int) $row->positions_count,
+                    'stock_total' => (float) $row->stock_total,
+                    'negative_positions' => (int) $row->negative_positions,
+                ])
+                ->values();
+        }
 
         $stocks = $baseQuery
             ->orderByDesc('stock_actual')
@@ -86,9 +127,20 @@ class StockController extends Controller
         $materialIds = $stocks->getCollection()->pluck('material_id')->filter()->unique();
         $distributionsByPair = $this->loadDistributionsByPair($locationIds, $materialIds, $filters['lot']);
 
-        $stocks->through(function (InventoryStockLocation $stock) use ($distributionsByPair) {
-            $stockActual = (float) $stock->stock_actual;
-            $materialInternalTotal = (float) ($stock->material_internal_total ?? 0);
+        $lotTotalsByPair = $distributionsByPair->map(fn ($distributions) => round((float) collect($distributions)->sum('quantity'), 4));
+        $lotMaterialTotals = $lotFilterActive
+            ? $this->lotMaterialTotals($materialIds, $filters['lot'])
+            : collect();
+
+        $stocks->through(function (InventoryStockLocation $stock) use ($distributionsByPair, $lotFilterActive, $lotTotalsByPair, $lotMaterialTotals) {
+            $pairKey = $stock->location_id.'-'.$stock->material_id;
+            if ($lotFilterActive) {
+                $stockActual = (float) ($lotTotalsByPair[$pairKey] ?? 0);
+                $materialInternalTotal = (float) ($lotMaterialTotals[$stock->material_id] ?? 0);
+            } else {
+                $stockActual = (float) $stock->stock_actual;
+                $materialInternalTotal = (float) ($stock->material_internal_total ?? 0);
+            }
             $sapOnHand = (float) ($stock->material?->sap_on_hand ?? 0);
 
             return [
@@ -184,12 +236,31 @@ class StockController extends Controller
             ->orderBy('id')
             ->get();
 
+        $lotMaterialTotals = $filters['lot'] !== ''
+            ? $this->lotMaterialTotals($materialIds, $filters['lot'])
+            : collect();
+
         $filename = 'stock-ubicaciones-'.now()->format('Ymd-His').'.xlsx';
 
         return Excel::download(
-            new InventoryStockExport($stocks, $distributionsByPair, $detailPositions, $this->exportMeta($filters)),
+            new InventoryStockExport($stocks, $distributionsByPair, $detailPositions, $this->exportMeta($filters), $filters['lot'], $lotMaterialTotals),
             $filename
         );
+    }
+
+    private function lotMaterialTotals(Collection $materialIds, string $lot): Collection
+    {
+        if ($materialIds->isEmpty()) {
+            return collect();
+        }
+
+        return InventoryStockPosition::query()
+            ->whereIn('material_id', $materialIds)
+            ->where('quantity', '>', 0)
+            ->where('lot_code', 'like', '%'.$lot.'%')
+            ->groupBy('material_id')
+            ->selectRaw('material_id, SUM(quantity) as total_quantity')
+            ->pluck('total_quantity', 'material_id');
     }
 
     private function buildPositionDetailQuery(array $filters): Builder
