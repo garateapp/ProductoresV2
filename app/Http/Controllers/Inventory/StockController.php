@@ -35,6 +35,7 @@ class StockController extends Controller
             'material_id' => (string) $request->input('material_id', ''),
             'family_id' => (string) $request->input('family_id', ''),
             'service_id' => (string) $request->input('service_id', ''),
+            'lot' => trim((string) $request->input('lot', '')),
             'stock_state' => (string) $request->input('stock_state', 'positive'),
             'per_page' => (string) $request->input('per_page', '20'),
         ];
@@ -83,7 +84,7 @@ class StockController extends Controller
 
         $locationIds = $stocks->getCollection()->pluck('location_id')->filter()->unique();
         $materialIds = $stocks->getCollection()->pluck('material_id')->filter()->unique();
-        $distributionsByPair = $this->loadDistributionsByPair($locationIds, $materialIds);
+        $distributionsByPair = $this->loadDistributionsByPair($locationIds, $materialIds, $filters['lot']);
 
         $stocks->through(function (InventoryStockLocation $stock) use ($distributionsByPair) {
             $stockActual = (float) $stock->stock_actual;
@@ -162,6 +163,7 @@ class StockController extends Controller
             'material_id' => (string) $request->input('material_id', ''),
             'family_id' => (string) $request->input('family_id', ''),
             'service_id' => (string) $request->input('service_id', ''),
+            'lot' => trim((string) $request->input('lot', '')),
             'stock_state' => (string) $request->input('stock_state', 'positive'),
         ];
 
@@ -174,14 +176,85 @@ class StockController extends Controller
 
         $locationIds = $stocks->pluck('location_id')->filter()->unique();
         $materialIds = $stocks->pluck('material_id')->filter()->unique();
-        $distributionsByPair = $this->loadDistributionsByPair($locationIds, $materialIds);
+        $distributionsByPair = $this->loadDistributionsByPair($locationIds, $materialIds, $filters['lot']);
+        $detailPositions = $this->buildPositionDetailQuery($filters)
+            ->orderBy('location_id')
+            ->orderBy('material_id')
+            ->orderBy('lot_code')
+            ->orderBy('id')
+            ->get();
 
         $filename = 'stock-ubicaciones-'.now()->format('Ymd-His').'.xlsx';
 
-        return Excel::download(new InventoryStockExport($stocks, $distributionsByPair), $filename);
+        return Excel::download(
+            new InventoryStockExport($stocks, $distributionsByPair, $detailPositions, $this->exportMeta($filters)),
+            $filename
+        );
     }
 
-    private function loadDistributionsByPair(Collection $locationIds, Collection $materialIds): Collection
+    private function buildPositionDetailQuery(array $filters): Builder
+    {
+        return InventoryStockPosition::query()
+            ->with([
+                'material:id,codigo,nombre,family_id,unit_id,service_id',
+                'material.family:id,nombre',
+                'material.service:id,name',
+                'material.unit:id,codigo',
+                'location:id,codigo,nombre,tipo',
+                'logisticUnit:id,license_plate_number,spatial_prefix,spatial_column,spatial_row',
+            ])
+            ->where('quantity', '>', 0)
+            ->whereHas('location', function (Builder $query) use ($filters): void {
+                $query->when($filters['location_id'] !== '', fn (Builder $inner) => $inner->where('id', $filters['location_id']))
+                    ->when($filters['location_type'] !== '', fn (Builder $inner) => $inner->where('tipo', $filters['location_type']));
+            })
+            ->whereHas('material', function (Builder $query) use ($filters): void {
+                $query->when($filters['material_id'] !== '', fn (Builder $inner) => $inner->where('id', $filters['material_id']))
+                    ->when($filters['family_id'] !== '', fn (Builder $inner) => $inner->where('family_id', $filters['family_id']))
+                    ->when($filters['service_id'] !== '', fn (Builder $inner) => $inner->where('service_id', $filters['service_id']));
+            })
+            ->when($filters['lot'] !== '', fn (Builder $query) => $query->where('lot_code', 'like', '%'.$filters['lot'].'%'))
+            ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
+                $query->where(function (Builder $search) use ($filters): void {
+                    $search->whereHas('material', function (Builder $materialQuery) use ($filters): void {
+                        $materialQuery->where('codigo', 'like', '%'.$filters['q'].'%')
+                            ->orWhere('nombre', 'like', '%'.$filters['q'].'%');
+                    })->orWhereHas('location', function (Builder $locationQuery) use ($filters): void {
+                        $locationQuery->where('codigo', 'like', '%'.$filters['q'].'%')
+                            ->orWhere('nombre', 'like', '%'.$filters['q'].'%');
+                    });
+                });
+            });
+    }
+
+    private function exportMeta(array $filters): array
+    {
+        $locationLabel = 'TODAS';
+        if ($filters['location_id'] !== '') {
+            $location = InventoryLocation::query()->find((int) $filters['location_id']);
+            $locationLabel = $location ? $location->nombre : 'TODAS';
+        }
+
+        $materialLabel = 'TODOS';
+        if ($filters['material_id'] !== '') {
+            $material = InventoryMaterial::query()->find((int) $filters['material_id']);
+            $materialLabel = $material ? $material->codigo.' · '.$material->nombre : 'TODOS';
+        }
+
+        return [
+            'generated_at' => now()->format('d-m-Y H:i'),
+            'filters' => [
+                'Búsqueda' => $filters['q'] !== '' ? $filters['q'] : 'SIN FILTRO',
+                'Ubicación' => $locationLabel,
+                'Tipo ubicación' => $filters['location_type'] !== '' ? $filters['location_type'] : 'TODOS',
+                'Material' => $materialLabel,
+                'Lote' => $filters['lot'] !== '' ? $filters['lot'] : 'TODOS',
+                'Estado stock' => $filters['stock_state'],
+            ],
+        ];
+    }
+
+    private function loadDistributionsByPair(Collection $locationIds, Collection $materialIds, string $lot = ''): Collection
     {
         if ($locationIds->isEmpty() || $materialIds->isEmpty()) {
             return collect();
@@ -192,6 +265,7 @@ class StockController extends Controller
             ->whereIn('location_id', $locationIds)
             ->whereIn('material_id', $materialIds)
             ->where('quantity', '>', 0)
+            ->when($lot !== '', fn (Builder $query) => $query->where('lot_code', 'like', '%'.$lot.'%'))
             ->get(['id', 'material_id', 'location_id', 'logistic_unit_id', 'quantity', 'lot_code']);
 
         return $positions
@@ -262,6 +336,16 @@ class StockController extends Controller
                 $query->when($filters['material_id'] !== '', fn (Builder $inner) => $inner->where('id', $filters['material_id']))
                     ->when($filters['family_id'] !== '', fn (Builder $inner) => $inner->where('family_id', $filters['family_id']))
                     ->when($filters['service_id'] !== '', fn (Builder $inner) => $inner->where('service_id', $filters['service_id']));
+            })
+            ->when($filters['lot'] !== '', function (Builder $query) use ($filters): void {
+                $query->whereExists(function ($sub) use ($filters): void {
+                    $sub->selectRaw('1')
+                        ->from('inventory_stock_positions')
+                        ->whereColumn('inventory_stock_positions.location_id', 'inventory_stock_locations.location_id')
+                        ->whereColumn('inventory_stock_positions.material_id', 'inventory_stock_locations.material_id')
+                        ->where('inventory_stock_positions.quantity', '>', 0)
+                        ->where('inventory_stock_positions.lot_code', 'like', '%'.$filters['lot'].'%');
+                });
             })
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
                 $query->where(function (Builder $searchQuery) use ($filters): void {

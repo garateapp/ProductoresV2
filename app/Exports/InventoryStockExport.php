@@ -3,144 +3,68 @@
 namespace App\Exports;
 
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use Maatwebsite\Excel\Concerns\WithProperties;
 
-class InventoryStockExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
+class InventoryStockExport implements WithMultipleSheets, WithProperties
 {
-    protected Collection $rows;
+    public const SHEET_DETAIL = 'Detalle por Ubicación';
 
-    public function __construct(Collection $stocks, Collection $distributionsByPair)
+    public const SHEET_SUMMARY = 'Resumen por Ubicación';
+
+    /**
+     * @param  Collection<int, \App\Models\InventoryStockLocation>  $stocks
+     * @param  Collection<string, mixed>  $distributionsByPair
+     * @param  Collection<int, \App\Models\InventoryStockPosition>  $positions
+     */
+    public function __construct(
+        Collection $stocks,
+        Collection $distributionsByPair,
+        private readonly Collection $positions,
+        private readonly array $meta = [],
+    ) {
+        $this->stocks = $stocks;
+        $this->distributionsByPair = $distributionsByPair;
+    }
+
+    private Collection $stocks;
+
+    private Collection $distributionsByPair;
+
+    public function sheets(): array
     {
-        $flattened = collect();
+        return [
+            self::SHEET_DETAIL => new InventoryStockDetailSheet($this->positions, $this->filtersSummary()),
+            self::SHEET_SUMMARY => new InventoryStockSummarySheet($this->stocks, $this->distributionsByPair),
+        ];
+    }
 
-        foreach ($stocks as $stock) {
-            $stockActual = (float) $stock->stock_actual;
-            $materialInternalTotal = (float) ($stock->material_internal_total ?? 0);
-            $sapOnHand = (float) ($stock->material?->sap_on_hand ?? 0);
-            $distributionRatio = $materialInternalTotal > 0
-                ? round(($stockActual / $materialInternalTotal) * 100, 2)
-                : 0;
+    /**
+     * @return array<string, mixed>
+     */
+    public function properties(): array
+    {
+        return [
+            'creator' => 'GreenEx',
+            'title' => 'Reporte de stock por ubicación',
+            'subject' => 'Detalle de posiciones y resumen por ubicación',
+            'description' => 'Stock detallado por ubicación con filtros aplicados (incluye filtro por lote).',
+        ];
+    }
 
-            $status = $stockActual < 0 ? 'Negativo' : ($stockActual == 0.0 ? 'En cero' : 'Disponible');
+    private function filtersSummary(): string
+    {
+        $parts = [];
 
-            $dists = $distributionsByPair->get($stock->location_id.'-'.$stock->material_id, []);
-
-            if (empty($dists)) {
-                $flattened->push([
-                    'location_code' => (string) ($stock->location?->codigo ?? ''),
-                    'location_name' => (string) ($stock->location?->nombre ?? ''),
-                    'location_type' => (string) ($stock->location?->tipo ?? ''),
-                    'material_code' => (string) ($stock->material?->codigo ?? ''),
-                    'material_name' => (string) ($stock->material?->nombre ?? ''),
-                    'service' => (string) ($stock->material?->service?->name ?? '-'),
-                    'family' => (string) ($stock->material?->family?->nombre ?? '-'),
-                    'unit' => (string) ($stock->material?->unit?->codigo ?? '-'),
-                    'spatial_prefix' => '-',
-                    'spatial_column' => '-',
-                    'spatial_row' => '-',
-                    'position_quantity' => round($stockActual, 4),
-                    'lpn_count' => 0,
-                    'lot_codes' => '-',
-                    'stock_actual' => round($stockActual, 4),
-                    'material_internal_total' => round($materialInternalTotal, 4),
-                    'sap_on_hand' => round($sapOnHand, 4),
-                    'distribution_ratio' => $distributionRatio.'%',
-                    'status' => $status,
-                ]);
-            } else {
-                foreach ($dists as $dist) {
-                    $flattened->push([
-                        'location_code' => (string) ($stock->location?->codigo ?? ''),
-                        'location_name' => (string) ($stock->location?->nombre ?? ''),
-                        'location_type' => (string) ($stock->location?->tipo ?? ''),
-                        'material_code' => (string) ($stock->material?->codigo ?? ''),
-                        'material_name' => (string) ($stock->material?->nombre ?? ''),
-                        'service' => (string) ($stock->material?->service?->name ?? '-'),
-                        'family' => (string) ($stock->material?->family?->nombre ?? '-'),
-                        'unit' => (string) ($stock->material?->unit?->codigo ?? '-'),
-                        'spatial_prefix' => (string) ($dist['spatial_prefix'] ?? '-'),
-                        'spatial_column' => (string) ($dist['spatial_column'] ?? '-'),
-                        'spatial_row' => (string) ($dist['spatial_row'] ?? '-'),
-                        'position_quantity' => (float) $dist['quantity'],
-                        'lpn_count' => (int) $dist['lpn_count'],
-                        'lot_codes' => ! empty($dist['lot_codes']) ? implode(', ', $dist['lot_codes']) : '-',
-                        'stock_actual' => round($stockActual, 4),
-                        'material_internal_total' => round($materialInternalTotal, 4),
-                        'sap_on_hand' => round($sapOnHand, 4),
-                        'distribution_ratio' => $distributionRatio.'%',
-                        'status' => $status,
-                    ]);
-                }
-            }
+        $generatedAt = (string) ($this->meta['generated_at'] ?? '');
+        if ($generatedAt !== '') {
+            $parts[] = 'Generado: '.$generatedAt;
         }
 
-        $this->rows = $flattened;
-    }
+        foreach ((array) ($this->meta['filters'] ?? []) as $label => $value) {
+            $parts[] = $label.': '.$value;
+        }
 
-    public function collection(): Collection
-    {
-        return $this->rows;
-    }
-
-    public function headings(): array
-    {
-        return [
-            'Cód. Ubicación',
-            'Ubicación',
-            'Tipo Ubicación',
-            'Cód. Material',
-            'Material',
-            'Servicio',
-            'Familia',
-            'Unidad',
-            'Prefijo',
-            'Columna',
-            'Fila',
-            'Stock Posición',
-            'Bultos (LPN)',
-            'Lotes',
-            'Stock Total Ubicación',
-            'Total Interno',
-            'SAP Global',
-            '% Distribución Ubicación',
-            'Estado',
-        ];
-    }
-
-    public function map($row): array
-    {
-        return [
-            $row['location_code'],
-            $row['location_name'],
-            $row['location_type'],
-            $row['material_code'],
-            $row['material_name'],
-            $row['service'],
-            $row['family'],
-            $row['unit'],
-            $row['spatial_prefix'],
-            $row['spatial_column'],
-            $row['spatial_row'],
-            $row['position_quantity'],
-            $row['lpn_count'],
-            $row['lot_codes'],
-            $row['stock_actual'],
-            $row['material_internal_total'],
-            $row['sap_on_hand'],
-            $row['distribution_ratio'],
-            $row['status'],
-        ];
-    }
-
-    public function styles(Worksheet $sheet): array
-    {
-        return [
-            1 => ['font' => ['bold' => true]],
-        ];
+        return implode(' | ', $parts);
     }
 }

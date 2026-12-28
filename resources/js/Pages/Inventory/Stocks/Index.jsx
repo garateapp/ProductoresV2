@@ -41,6 +41,7 @@ export default function InventoryStocksIndex({
     material_id: filters.material_id || '',
     family_id: filters.family_id || '',
     service_id: filters.service_id || '',
+    lot: filters.lot || '',
     stock_state: filters.stock_state || 'positive',
     per_page: filters.per_page || '20',
   })
@@ -109,7 +110,7 @@ export default function InventoryStocksIndex({
   ]
 
   const activeFilterCount = useMemo(() => {
-    return ['q', 'location_id', 'location_type', 'material_id', 'family_id', 'service_id']
+    return ['q', 'location_id', 'location_type', 'material_id', 'family_id', 'service_id', 'lot']
       .filter((key) => String(filterData[key] || '').trim() !== '').length
       + (filterData.stock_state !== 'positive' ? 1 : 0)
       + (filterData.per_page !== '20' ? 1 : 0)
@@ -131,6 +132,7 @@ export default function InventoryStocksIndex({
       material_id: '',
       family_id: '',
       service_id: '',
+      lot: '',
       stock_state: 'positive',
       per_page: '20',
     }
@@ -268,6 +270,12 @@ export default function InventoryStocksIndex({
               value={materialOptions.find((item) => item.value === String(filterData.material_id)) || null}
               onChange={(option) => setFilterData((current) => ({ ...current, material_id: option?.value || '' }))}
               placeholder="Todos los materiales"
+            />
+            <Input
+              value={filterData.lot}
+              onChange={(event) => setFilterData((current) => ({ ...current, lot: event.target.value }))}
+              placeholder="Filtrar por lote"
+              className="bg-white"
             />
             <SearchableSelect
               options={stockStateOptions}
