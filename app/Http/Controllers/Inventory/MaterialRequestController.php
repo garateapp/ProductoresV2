@@ -134,6 +134,7 @@ class MaterialRequestController extends Controller
     private function filteredQuery(array $filters)
     {
         return InventoryMaterialRequest::query()
+            ->with(['creator:id,name', 'originLocation:id,nombre', 'destinationLocation:id,nombre', 'items.material:id,codigo,nombre'])
             ->when($filters['q'] !== '', function ($query) use ($filters): void {
                 $query->where(function ($inner) use ($filters): void {
                     $inner->where('codigo', 'like', '%'.$filters['q'].'%')
