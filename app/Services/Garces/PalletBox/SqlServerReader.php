@@ -54,7 +54,7 @@ class SqlServerReader
 
     public function viewSalidas(): string
     {
-        return (string) config('services.termo.sqlsrv_view', 'V_PKG_Produccion_Salidas_XXX');
+        return (string) config('services.garces_pallet_box.sqlsrv_view_salidas', 'V_PKG_Produccion_Salidas');
     }
 
     /**
@@ -209,7 +209,7 @@ class SqlServerReader
                        MAX(id_altura) AS id_altura,
                        SUM(cantidad) AS cantidad,
                        SUM(peso_neto) AS peso_neto,
-                       MAX(NotaCalidad) AS Nota_Calidad,
+                       MAX(Nota_Calidad) AS Nota_Calidad,
                        MAX(id_exportadora) AS id_exportadora,
                        MAX(c_exportadora) AS c_exportadora,
                        MAX(n_exportadora) AS n_exportadora,
@@ -351,41 +351,32 @@ class SqlServerReader
         $placeholders = implode(',', array_fill(0, count($folios), '?'));
 
         try {
-            $headers = DB::connection($conn)->select(
-                <<<SQL
-                SELECT folio,
-                       MAX(numero_g_produccion) AS numero_g_produccion,
-                       MAX(c_productor) AS c_productor,
-                       MAX(n_productor) AS n_productor,
-                       MAX(id_variedad) AS id_variedad,
-                       MAX(c_calibre) AS c_calibre,
-                       MAX(id_categoria) AS id_categoria,
-                       MAX(id_etiqueta) AS id_etiqueta,
-                       MAX(peso_std_embalaje) AS peso_std_embalaje,
-                       MAX(ngd_recepcion) AS ngd_recepcion
-                  FROM {$view}
-                 WHERE folio IN ({$placeholders})
-                 GROUP BY folio
-                SQL,
-                $folios
-            );
-
             $rows = DB::connection($conn)->select(
                 <<<SQL
-                SELECT c.ncaja AS idCaja,
-                       d.recepciones_trazabilidad AS lote,
-                       d.fecha_produccion AS fechaEmbalaje,
-                       d.cantidad AS cajas,
-                       '' AS clasificacion,
-                       d.id_pro_p_categorias AS categoria,
-                       d.id_pro_p_etiquetas AS etiqueta,
-                       d.folio,
-                       d.Nota_Calidad AS nota_calidad,
-                       d.recepciones_trazabilidad AS n_g_recepcion
-                  FROM PKG_Stock_Det AS d
-                  INNER JOIN PKG_Stock_Cajas AS c ON c.id_pkg_stock_det_creacion = d.id
-                 WHERE d.folio IN ({$placeholders})
-                 ORDER BY d.folio, c.ncaja
+                SELECT * FROM (
+                    SELECT
+                           LEFT(s.folio, LEN(s.folio) - 1) AS idCaja,
+                           s.numero_g_produccion AS numeroProceso,
+                           s.recepciones_trazabilidad AS lote,
+                           s.n_productor AS productorReal,
+                           s.n_productor AS productor,
+                           s.id_variedad AS variedadReal,
+                           s.id_variedad AS variedadComercial,
+                           s.fecha_produccion AS fechaEmbalaje,
+                           s.id_calibre AS calibre,
+                           s.cantidad AS cajas,
+                           s.peso_neto AS kilos,
+                           '' AS clasificacion,
+                           s.id_categoria AS categoria,
+                           s.id_etiqueta AS etiqueta,
+                           s.folio,
+                           s.Nota_Calidad AS nota_calidad,
+                           s.recepciones_trazabilidad AS n_g_recepcion,
+                           ROW_NUMBER() OVER (PARTITION BY s.folio ORDER BY s.fecha_produccion DESC) AS rn
+                      FROM {$view} AS s
+                     WHERE s.folio IN ({$placeholders})
+                ) t
+                WHERE t.rn = 1
                 SQL,
                 $folios
             );
@@ -398,28 +389,8 @@ class SqlServerReader
             return collect();
         }
 
-        $headersByFolio = collect($headers)->keyBy(fn ($h) => trim((string) $h->folio));
-
         return collect($rows)
             ->filter(fn ($r) => ! empty($r->folio))
-            ->map(function ($row) use ($headersByFolio) {
-                $folio = trim((string) $row->folio);
-                $header = $headersByFolio->get($folio);
-
-                $row->folio = $folio;
-                $row->numeroProceso = $header->numero_g_produccion ?? '';
-                $productor = $header->n_productor ?? ($header->c_productor ?? '');
-                $row->productorReal = $productor;
-                $row->productor = $productor;
-                $row->variedadReal = $header->id_variedad ?? '';
-                $row->variedadComercial = $header->id_variedad ?? '';
-                $row->calibre = $header->c_calibre ?? '';
-                $row->categoria = $row->categoria ?: ($header->id_categoria ?? '');
-                $row->etiqueta = $row->etiqueta ?: ($header->id_etiqueta ?? '');
-                $row->kilos = $header->peso_std_embalaje ?? 0;
-
-                return $row;
-            })
             ->values();
     }
 

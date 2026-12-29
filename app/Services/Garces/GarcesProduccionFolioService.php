@@ -453,17 +453,17 @@ class GarcesProduccionFolioService
     protected function rezagadoFolioAggregates(string $folio): Collection
     {
         try {
-            $view = (string) config('services.termo.sqlsrv_view', 'V_PKG_Produccion_Salidas_XXX');
+            $view = (string) config('services.garces_pallet_box.sqlsrv_view_salidas', 'V_PKG_Produccion_Salidas');
 
             $rows = DB::connection('sqlsrv')->select(
                 <<<SQL
                 SELECT folio,
                        MIN(fecha_produccion) AS fecha_proceso,
-                       CAST(NULL AS varchar(100)) AS numero_proceso,
-                       CAST(NULL AS varchar(200)) AS productor,
+                       MAX(numero_g_produccion) AS numero_proceso,
+                       MAX(n_productor) AS productor,
                        MAX(n_variedad) AS variedad,
                        MAX(id_especie) AS especie,
-                       CAST(NULL AS varchar(100)) AS calibre,
+                       MAX(c_calibre) AS calibre,
                        MAX(n_categoria) AS categoria,
                        MAX(n_embalaje) AS embalaje,
                        MAX(n_etiqueta) AS etiqueta,

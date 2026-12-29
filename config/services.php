@@ -76,6 +76,7 @@ return [
         'code_subsidiary' => env('GARCES_PALLET_BOX_CODE_SUBSIDIARY'),
         'code_season' => env('GARCES_PALLET_BOX_CODE_SEASON'),
         'sqlsrv_view' => env('GARCES_PALLET_BOX_SQLSRV_VIEW', 'V_PKG_Stock_Inventario'),
+        'sqlsrv_view_salidas' => env('GARCES_PALLET_BOX_SQLSRV_VIEW_SALIDAS', 'V_PKG_Produccion_Salidas'),
     ],
 
     // El envío manual de producción (pantalla Integraciones > Folios) usa el
