@@ -56,6 +56,7 @@ export default function Index({ folios, filters, config = {}, sourceError = null
     desde: filters?.desde || '',
     hasta: filters?.hasta || '',
     estado: filters?.estado ?? 'pendientes',
+    folio_rezagado: filters?.folio_rezagado || '',
   });
   const [selected, setSelected] = useState([]);
   const [sending, setSending] = useState(false);
@@ -77,7 +78,26 @@ export default function Index({ folios, filters, config = {}, sourceError = null
   const applyFilters = (e) => {
     e?.preventDefault();
     setSelected([]);
-    router.get(route('integrations.garces.folios.index'), form, { preserveState: true, replace: true });
+    router.get(
+      route('integrations.garces.folios.index'),
+      { ...form, folio_rezagado: '' },
+      { preserveState: true, replace: true }
+    );
+  };
+
+  const applyRezagado = (e) => {
+    e?.preventDefault();
+    const folio = form.folio_rezagado.trim();
+    if (folio === '') {
+      window.alert('Debes digitar el folio exacto que deseas buscar.');
+      return;
+    }
+    setSelected([]);
+    router.get(
+      route('integrations.garces.folios.index'),
+      { ...form, folio_rezagado: folio },
+      { preserveState: true, replace: true }
+    );
   };
 
   const toggle = (folio) => {
@@ -356,6 +376,41 @@ export default function Index({ folios, filters, config = {}, sourceError = null
             </div>
             <div className="md:col-span-5">
               <Button type="submit">Buscar</Button>
+            </div>
+          </form>
+
+          <form onSubmit={applyRezagado} className="mt-4 grid gap-4 border-t pt-4 md:grid-cols-5">
+            <div className="space-y-1 md:col-span-3">
+              <Label>Buscar folio rezagado (exacto)</Label>
+              <Input
+                value={form.folio_rezagado}
+                onChange={(e) => setForm({ ...form, folio_rezagado: e.target.value })}
+                placeholder="Digita el folio exacto (ej: 24047019)"
+              />
+              <p className="text-xs text-muted-foreground">
+                Para folios ya despachados que no aparecen en inventario. Se consulta por folio exacto en
+                V_PKG_Produccion_Salidas_XXX; no aplica rango de fechas.
+              </p>
+            </div>
+            <div className="flex items-end gap-2 md:col-span-2">
+              <Button type="submit">Buscar folio rezagado</Button>
+              {form.folio_rezagado && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setForm({ ...form, folio_rezagado: '' });
+                    setSelected([]);
+                    router.get(
+                      route('integrations.garces.folios.index'),
+                      { ...form, folio_rezagado: '' },
+                      { preserveState: true, replace: true }
+                    );
+                  }}
+                >
+                  Limpiar
+                </Button>
+              )}
             </div>
           </form>
         </CardContent>

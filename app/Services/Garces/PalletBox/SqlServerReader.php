@@ -52,12 +52,19 @@ class SqlServerReader
         return (string) config('services.garces_pallet_box.sqlsrv_view', 'V_PKG_Stock_Inventario');
     }
 
+    public function viewSalidas(): string
+    {
+        return (string) config('services.termo.sqlsrv_view', 'V_PKG_Produccion_Salidas_XXX');
+    }
+
     /**
      * @return Collection<int,object>
      */
     public function getCabeceras(array $folios = []): Collection
     {
         $view = $this->viewCabecera();
+        $folios = array_values(array_unique(array_map(fn ($f) => trim((string) $f), $folios)));
+        $folios = array_values(array_filter($folios, fn ($f) => $f !== ''));
         $columns = $this->availableColumns($view, self::CABECERA_COLUMNS);
 
         if (! in_array('folio', $columns, true)) {
@@ -132,10 +139,94 @@ class SqlServerReader
 
             return collect();
         }
+
+        $cabeceras = collect($rows)->filter(fn ($r) => ! empty($r->folio))->values();
+
+        // Folios ya despachados: no están en inventario, se buscan por folio
+        // exacto en la vista de salidas de producción.
+        if ($folios !== []) {
+            $found = $cabeceras->pluck('folio')->map(fn ($f) => trim((string) $f))->filter()->unique()->all();
+            $missing = array_values(array_diff($folios, $found));
+
+            if ($missing !== []) {
+                $cabeceras = $cabeceras->concat($this->getCabecerasSalidas($missing))->values();
+            }
+        }
+
         Log::info('GarcesPalletBoxService: getCabeceras', [
             'view' => $view,
-            'count' => count($rows),
+            'count' => $cabeceras->count(),
         ]);
+        return $cabeceras;
+    }
+
+    /**
+     * Cabeceras de folios rezagados (despachados) desde la vista de salidas.
+     *
+     * @return Collection<int,object>
+     */
+    public function getCabecerasSalidas(array $folios): Collection
+    {
+        $folios = array_values(array_unique(array_map(fn ($f) => trim((string) $f), $folios)));
+        $folios = array_values(array_filter($folios, fn ($f) => $f !== ''));
+
+        if ($folios === []) {
+            return collect();
+        }
+
+        $view = $this->viewSalidas();
+        $placeholders = implode(',', array_fill(0, count($folios), '?'));
+
+        try {
+            $rows = DB::connection($this->connection())->select(
+                <<<SQL
+                SELECT folio,
+                       MIN(fecha_produccion) AS fecha_produccion,
+                       MAX(id_especie) AS id_especie,
+                       MAX(c_especie) AS c_especie,
+                       MAX(n_especie) AS n_especie,
+                       MAX(id_variedad) AS id_variedad,
+                       MAX(c_variedad) AS c_variedad,
+                       MAX(n_variedad) AS n_variedad,
+                       MAX(id_embalaje) AS id_embalaje,
+                       MAX(c_embalaje) AS c_embalaje,
+                       MAX(n_embalaje) AS n_embalaje,
+                       MAX(id_contenedor) AS id_contenedor,
+                       MAX(c_contenedor) AS c_contenedor,
+                       MAX(n_contenedor) AS n_contenedor,
+                       MAX(c_contenedor) AS c_envase,
+                       MAX(id_categoria) AS id_categoria,
+                       MAX(n_categoria) AS n_categoria,
+                       MAX(t_categoria) AS t_categoria,
+                       MAX(id_calibre) AS id_calibre,
+                       MAX(c_calibre) AS c_calibre,
+                       MAX(id_etiqueta) AS id_etiqueta,
+                       MAX(c_etiqueta) AS c_etiqueta,
+                       MAX(n_etiqueta) AS n_etiqueta,
+                       MAX(id_altura) AS id_altura,
+                       SUM(cantidad) AS cantidad,
+                       SUM(peso_neto) AS peso_neto,
+                       MAX(NotaCalidad) AS Nota_Calidad,
+                       MAX(id_exportadora) AS id_exportadora,
+                       MAX(c_exportadora) AS c_exportadora,
+                       MAX(n_exportadora) AS n_exportadora,
+                       MAX(id_empresa) AS id_empresa,
+                       MAX(numero_g_produccion) AS numero_g_produccion
+                  FROM {$view}
+                 WHERE folio IN ({$placeholders})
+                 GROUP BY folio
+                SQL,
+                $folios
+            );
+        } catch (\Throwable $e) {
+            Log::error('GARCES_PALLETBOX_SQLSRV_CAB_SALIDAS', [
+                'error' => $e->getMessage(),
+                'view' => $view,
+            ]);
+
+            return collect();
+        }
+
         return collect($rows)->filter(fn ($r) => ! empty($r->folio))->values();
     }
 
@@ -145,10 +236,14 @@ class SqlServerReader
     public function getDetalles(array $folios = []): Collection
     {
         $conn = $this->connection();
+        $rows = [];
+        $folios = array_values(array_filter(
+            array_unique(array_map(fn ($f) => trim((string) $f), $folios)),
+            fn ($f) => $f !== ''
+        ));
 
         try {
             if ($folios !== []) {
-                $folios = array_values(array_unique(array_map(fn ($f) => trim((string) $f), $folios)));
                 $placeholders = implode(',', array_fill(0, count($folios), '?'));
 
                 $rows = DB::connection($conn)->select(
@@ -208,20 +303,118 @@ class SqlServerReader
             Log::error('GARCES_PALLETBOX_SQLSRV_DET', [
                 'error' => $e->getMessage(),
             ]);
-
-            return collect();
         }
 
         $detalles = collect($rows)->filter(fn ($r) => ! empty($r->folio))->values();
 
-        if ($detalles->isEmpty() && $folios !== []) {
-            $detalles = $this->getDetallesFallback($folios);
+        if ($folios !== []) {
+            $found = $detalles->pluck('folio')->map(fn ($f) => trim((string) $f))->filter()->unique()->all();
+            $missing = array_values(array_diff($folios, $found));
+
+            if ($missing !== []) {
+                $detalles = $detalles->concat($this->getDetallesSalidas($missing))->values();
+            }
+
+            if ($detalles->isEmpty()) {
+                $detalles = $this->getDetallesFallback($folios);
+            }
         }
         Log::info('GarcesPalletBoxService: getDetalles', [
             'count' => count($detalles),
             'fallback' => $detalles->isEmpty() ? 'yes' : 'no',
         ]);
         return $detalles;
+    }
+
+    /**
+     * Detalle de cajas de folios rezagados (despachados) desde las tablas
+     * históricas de stock, usando la vista de salidas para los datos del folio.
+     *
+     * @return Collection<int,object>
+     */
+    public function getDetallesSalidas(array $folios): Collection
+    {
+        $conn = $this->connection();
+        $folios = array_values(array_filter(
+            array_unique(array_map(fn ($f) => trim((string) $f), $folios)),
+            fn ($f) => $f !== ''
+        ));
+
+        if ($folios === []) {
+            return collect();
+        }
+
+        $view = $this->viewSalidas();
+        $placeholders = implode(',', array_fill(0, count($folios), '?'));
+
+        try {
+            $headers = DB::connection($conn)->select(
+                <<<SQL
+                SELECT folio,
+                       MAX(numero_g_produccion) AS numero_g_produccion,
+                       MAX(c_productor) AS c_productor,
+                       MAX(id_variedad) AS id_variedad,
+                       MAX(c_calibre) AS c_calibre,
+                       MAX(id_categoria) AS id_categoria,
+                       MAX(id_etiqueta) AS id_etiqueta,
+                       MAX(peso_std_embalaje) AS peso_std_embalaje
+                  FROM {$view}
+                 WHERE folio IN ({$placeholders})
+                 GROUP BY folio
+                SQL,
+                $folios
+            );
+
+            $rows = DB::connection($conn)->select(
+                <<<SQL
+                SELECT c.ncaja AS idCaja,
+                       d.recepciones_trazabilidad AS lote,
+                       d.fecha_produccion AS fechaEmbalaje,
+                       d.cantidad AS cajas,
+                       '' AS clasificacion,
+                       d.id_pro_p_categorias AS categoria,
+                       d.id_pro_p_etiquetas AS etiqueta,
+                       d.folio,
+                       d.Nota_Calidad AS nota_calidad,
+                       d.recepciones_trazabilidad AS n_g_recepcion
+                  FROM PKG_Stock_Det AS d
+                  INNER JOIN PKG_Stock_Cajas AS c ON c.id_pkg_stock_det_creacion = d.id
+                 WHERE d.folio IN ({$placeholders})
+                 ORDER BY d.folio, c.ncaja
+                SQL,
+                $folios
+            );
+        } catch (\Throwable $e) {
+            Log::error('GARCES_PALLETBOX_SQLSRV_DET_SALIDAS', [
+                'error' => $e->getMessage(),
+                'view' => $view,
+            ]);
+
+            return collect();
+        }
+
+        $headersByFolio = collect($headers)->keyBy(fn ($h) => trim((string) $h->folio));
+
+        return collect($rows)
+            ->filter(fn ($r) => ! empty($r->folio))
+            ->map(function ($row) use ($headersByFolio) {
+                $folio = trim((string) $row->folio);
+                $header = $headersByFolio->get($folio);
+
+                $row->folio = $folio;
+                $row->numeroProceso = $header->numero_g_produccion ?? '';
+                $row->productorReal = $header->c_productor ?? '';
+                $row->productor = $header->c_productor ?? '';
+                $row->variedadReal = $header->id_variedad ?? '';
+                $row->variedadComercial = $header->id_variedad ?? '';
+                $row->calibre = $header->c_calibre ?? '';
+                $row->categoria = $row->categoria ?: ($header->id_categoria ?? '');
+                $row->etiqueta = $row->etiqueta ?: ($header->id_etiqueta ?? '');
+                $row->kilos = $header->peso_std_embalaje ?? 0;
+
+                return $row;
+            })
+            ->values();
     }
 
     /**

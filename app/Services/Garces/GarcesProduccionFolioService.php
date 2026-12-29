@@ -397,8 +397,14 @@ class GarcesProduccionFolioService
      */
     protected function folioAggregates(array $filters): Collection
     {
+        $folioRezagado = trim((string) ($filters['folio_rezagado'] ?? ''));
+
+        if ($folioRezagado !== '') {
+            return $this->rezagadoFolioAggregates($folioRezagado);
+        }
+
         try {
-            return $this->sourceQuery($filters)
+            $rows = $this->sourceQuery($filters)
                 ->selectRaw(
                     'folio,
                     min(fecha_produccion) as fecha_proceso,
@@ -419,10 +425,63 @@ class GarcesProduccionFolioService
                 ->orderByRaw('folio desc')
                 ->limit(self::MAX_FOLIOS)
                 ->get();
+
+            $requested = array_filter(array_map('strval', (array) ($filters['folios'] ?? [])));
+            if ($requested !== []) {
+                $found = $rows->pluck('folio')->map(fn ($f) => trim((string) $f))->all();
+                $missing = array_values(array_diff($requested, $found));
+
+                foreach ($missing as $folio) {
+                    $rows = $rows->concat($this->rezagadoFolioAggregates($folio));
+                }
+            }
+
+            return $rows;
         } catch (Throwable $e) {
             $this->sourceError = $e->getMessage();
 
             Log::error('GarcesProduccionFolioService: no se pudo leer la vista de producción: '.$e->getMessage());
+
+            return collect();
+        }
+    }
+
+    /**
+     * Folio rezagado: ya fue despachado (no está en V_PKG_Stock_Inventario) y se
+     * busca por folio exacto en la vista de salidas de producción.
+     */
+    protected function rezagadoFolioAggregates(string $folio): Collection
+    {
+        try {
+            $view = (string) config('services.termo.sqlsrv_view', 'V_PKG_Produccion_Salidas_XXX');
+
+            $rows = DB::connection('sqlsrv')->select(
+                <<<SQL
+                SELECT folio,
+                       MIN(fecha_produccion) AS fecha_proceso,
+                       CAST(NULL AS varchar(100)) AS numero_proceso,
+                       CAST(NULL AS varchar(200)) AS productor,
+                       MAX(n_variedad) AS variedad,
+                       MAX(id_especie) AS especie,
+                       CAST(NULL AS varchar(100)) AS calibre,
+                       MAX(n_categoria) AS categoria,
+                       MAX(n_embalaje) AS embalaje,
+                       MAX(n_etiqueta) AS etiqueta,
+                       MAX(c_embalaje) AS envase,
+                       SUM(cantidad) AS cajas,
+                       SUM(peso_neto) AS kilos
+                  FROM {$view}
+                 WHERE folio = ?
+                 GROUP BY folio
+                SQL,
+                [$folio]
+            );
+
+            return collect($rows);
+        } catch (Throwable $e) {
+            $this->sourceError = $e->getMessage();
+
+            Log::error('GarcesProduccionFolioService: no se pudo leer la vista de salidas de producción: '.$e->getMessage());
 
             return collect();
         }

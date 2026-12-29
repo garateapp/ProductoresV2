@@ -20,6 +20,7 @@ class GarcesFolioController extends Controller
             'desde' => (string) $request->query('desde', now()->subDays(7)->toDateString()),
             'hasta' => (string) $request->query('hasta', now()->toDateString()),
             'estado' => (string) $request->query('estado', 'pendientes'),
+            'folio_rezagado' => trim((string) $request->query('folio_rezagado', '')),
         ];
 
         $folios = $service->availableFolios($filters, 25)->withQueryString();
