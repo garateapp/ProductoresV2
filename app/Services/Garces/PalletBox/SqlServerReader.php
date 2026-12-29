@@ -363,7 +363,7 @@ class SqlServerReader
                            s.id_variedad AS variedadReal,
                            s.id_variedad AS variedadComercial,
                            s.fecha_produccion AS fechaEmbalaje,
-                           s.id_calibre AS calibre,
+                           s.c_calibre AS calibre,
                            s.cantidad AS cajas,
                            s.peso_neto AS kilos,
                            '' AS clasificacion,
