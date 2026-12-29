@@ -200,6 +200,9 @@ class SqlServerReader
                        MAX(t_categoria) AS t_categoria,
                        MAX(id_calibre) AS id_calibre,
                        MAX(c_calibre) AS c_calibre,
+                       MAX(n_calibre) AS n_calibre,
+                       MAX(c_productor) AS c_productor,
+                       MAX(n_productor) AS n_productor,
                        MAX(id_etiqueta) AS id_etiqueta,
                        MAX(c_etiqueta) AS c_etiqueta,
                        MAX(n_etiqueta) AS n_etiqueta,
@@ -353,11 +356,13 @@ class SqlServerReader
                 SELECT folio,
                        MAX(numero_g_produccion) AS numero_g_produccion,
                        MAX(c_productor) AS c_productor,
+                       MAX(n_productor) AS n_productor,
                        MAX(id_variedad) AS id_variedad,
                        MAX(c_calibre) AS c_calibre,
                        MAX(id_categoria) AS id_categoria,
                        MAX(id_etiqueta) AS id_etiqueta,
-                       MAX(peso_std_embalaje) AS peso_std_embalaje
+                       MAX(peso_std_embalaje) AS peso_std_embalaje,
+                       MAX(ngd_recepcion) AS ngd_recepcion
                   FROM {$view}
                  WHERE folio IN ({$placeholders})
                  GROUP BY folio
@@ -403,8 +408,9 @@ class SqlServerReader
 
                 $row->folio = $folio;
                 $row->numeroProceso = $header->numero_g_produccion ?? '';
-                $row->productorReal = $header->c_productor ?? '';
-                $row->productor = $header->c_productor ?? '';
+                $productor = $header->n_productor ?? ($header->c_productor ?? '');
+                $row->productorReal = $productor;
+                $row->productor = $productor;
                 $row->variedadReal = $header->id_variedad ?? '';
                 $row->variedadComercial = $header->id_variedad ?? '';
                 $row->calibre = $header->c_calibre ?? '';
