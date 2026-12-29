@@ -358,7 +358,7 @@ class SqlServerReader
                            LEFT(s.folio, LEN(s.folio) - 1) AS idCaja,
                            s.numero_g_produccion AS numeroProceso,
                            s.recepciones_trazabilidad AS lote,
-                           s.CSG_Productor, AS productorReal,
+                           s.CSG_Productor AS productorReal,
                            s.CSG_Productor_Rotulacion, AS productor,
                            s.id_variedad AS variedadReal,
                            s.id_variedad AS variedadComercial,
