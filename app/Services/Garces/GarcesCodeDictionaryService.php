@@ -95,6 +95,35 @@ class GarcesCodeDictionaryService
         $date = $referenceDate ?? now()->format('Y-m-d');
         $map = $this->loadMap($tipo);
 
+        $resolved = $this->matchInMap($map, $candidates, $date);
+
+        if ($resolved !== null) {
+            return $resolved;
+        }
+
+        // La caché pudo quedar obsoleta si el mapeo se creó/actualizó fuera de
+        // Eloquent (SQL directo, importaciones, otro servidor con distinto
+        // caché). Reintentar una vez contra BD antes de reportar faltante.
+        $freshMap = $this->loadMap($tipo, fresh: true);
+        $resolved = $this->matchInMap($freshMap, $candidates, $date);
+
+        if ($resolved !== null) {
+            return $resolved;
+        }
+
+        if (in_array($tipo, self::STRICT_TYPES, true)) {
+            throw new \RuntimeException("No existe id mapeado con Garces para el tipo '{$tipo}' (valor: '{$valor}').");
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int,array{clave:string,garces:string,desde:?string,hasta:?string}>  $map
+     * @param  array<int,string>  $candidates
+     */
+    private function matchInMap(array $map, array $candidates, string $date): ?string
+    {
         foreach ($candidates as $candidate) {
             foreach ($map as $row) {
                 if ($row['clave'] !== $candidate) {
@@ -111,10 +140,6 @@ class GarcesCodeDictionaryService
 
                 return $row['garces'];
             }
-        }
-
-        if (in_array($tipo, self::STRICT_TYPES, true)) {
-            throw new \RuntimeException("No existe id mapeado con Garces para el tipo '{$tipo}' (valor: '{$valor}').");
         }
 
         return null;
@@ -252,10 +277,14 @@ class GarcesCodeDictionaryService
     /**
      * @return array<int,array{clave:string,garces:string,desde:?string,hasta:?string}>
      */
-    private function loadMap(string $tipo): array
+    private function loadMap(string $tipo, bool $fresh = false): array
     {
         $version = GarcesCodeMapping::cacheVersion();
         $key = "garces_code_dict:v{$version}:{$tipo}";
+
+        if ($fresh) {
+            Cache::forget($key);
+        }
 
         return Cache::remember($key, now()->addHours(self::CACHE_TTL_HOURS), function () use ($tipo) {
             return GarcesCodeMapping::query()
